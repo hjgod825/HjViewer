@@ -4,6 +4,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Diagnostics;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -109,6 +111,7 @@ public sealed class MainForm : Form
             };
 
             _webView.Source = new Uri("https://hjviewer.local/index.html");
+            _ = CheckForUpdatesAsync();
         }
         catch (Exception ex)
         {
@@ -117,6 +120,73 @@ public sealed class MainForm : Form
                 "HJ 뷰어 오류",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
+        }
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("HJViewer-Updater");
+            using var response = await client.GetAsync("https://api.github.com/repos/hjgod825/HjViewer/releases/latest");
+            if (!response.IsSuccessStatusCode) return;
+
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            string? tag = document.RootElement.TryGetProperty("tag_name", out var tagElement)
+                ? tagElement.GetString()
+                : null;
+            if (string.IsNullOrWhiteSpace(tag) || !Version.TryParse(tag.TrimStart('v'), out var latestVersion)) return;
+
+            var currentVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            if (currentVersion == null || latestVersion <= new Version(currentVersion.Major, currentVersion.Minor, currentVersion.Build)) return;
+
+            var dialogResult = MessageBox.Show(
+                $"새 버전 {tag}이 있습니다. 지금 업데이트할까요?",
+                "HJ 뷰어 업데이트",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Information);
+            if (dialogResult != DialogResult.Yes) return;
+
+            if (!document.RootElement.TryGetProperty("assets", out var assets)) return;
+            string? downloadUrl = null;
+            foreach (var asset in assets.EnumerateArray())
+            {
+                string? name = asset.TryGetProperty("name", out var nameElement)
+                    ? nameElement.GetString()
+                    : null;
+                if (!string.IsNullOrWhiteSpace(name) && name.EndsWith("-win-x64.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    downloadUrl = asset.TryGetProperty("browser_download_url", out var urlElement)
+                        ? urlElement.GetString()
+                        : null;
+                    break;
+                }
+            }
+            if (string.IsNullOrWhiteSpace(downloadUrl)) return;
+
+            string currentPath = Environment.ProcessPath ?? Application.ExecutablePath;
+            string newPath = Path.Combine(Path.GetTempPath(), "HJViewer.update.exe");
+            await using var download = await client.GetStreamAsync(downloadUrl);
+            await using var file = File.Create(newPath);
+            await download.CopyToAsync(file);
+            await file.DisposeAsync();
+
+            string escapedOld = currentPath.Replace("'", "''");
+            string escapedNew = newPath.Replace("'", "''");
+            var updater = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -Command \"Wait-Process -Id {Environment.ProcessId}; Move-Item -LiteralPath '{escapedNew}' -Destination '{escapedOld}' -Force; Start-Process -FilePath '{escapedOld}'\""
+            };
+            Process.Start(updater);
+            Close();
+        }
+        catch
+        {
+            // 네트워크 오류나 업데이트 서버 오류는 앱 사용을 막지 않는다.
         }
     }
 
