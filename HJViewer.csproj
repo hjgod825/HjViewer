@@ -9,6 +9,7 @@
     <AssemblyName>HJViewer</AssemblyName>
     <RootNamespace>HJViewer</RootNamespace>
     <Version>1.0.0</Version>
+    <ApplicationIcon>HJViewer.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

@@ -317,7 +317,7 @@
     <button class="btn" id="btnBookmark" title="책갈피 추가 (B)">🔖</button>
     <button class="btn" id="btnSettings" title="보기 설정">⚙ 설정</button>
     <label for="fileInput" class="btn primary" id="btnOpenFile">📂 파일 열기</label>
-    <input type="file" id="fileInput" class="sr-file-input" accept=".txt,.text,.log,text/plain">
+    <input type="file" id="fileInput" class="sr-file-input" accept=".txt,.text,.log,.epub,text/plain,application/epub+zip">
   </div>
 </header>
 
@@ -421,7 +421,7 @@
   </div>
 </section>
 
-<div class="drop-overlay" id="dropOverlay">여기에 TXT 파일을 놓아 열기</div>
+<div class="drop-overlay" id="dropOverlay">여기에 TXT 또는 EPUB 파일을 놓아 열기</div>
 
 <script>
 (() => {
@@ -1158,6 +1158,33 @@
   function loadFile(file) {
     if (!file) return;
     el.perfBadge.textContent = '읽는 중...';
+    const extension = (file.name.split('.').pop() || '').toLowerCase();
+    if (extension === 'epub' && window.chrome && window.chrome.webview) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const bytes = new Uint8Array(e.target.result);
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
+        window.chrome.webview.postMessage({
+          type: 'openFile',
+          name: file.name,
+          size: file.size,
+          base64: btoa(binary)
+        });
+      };
+      reader.readAsArrayBuffer(file);
+      return;
+    }
+
+    if (extension === 'epub') {
+      el.perfBadge.textContent = 'EPUB은 앱에서만 열 수 있습니다';
+      alert('EPUB 파일은 Windows 데스크톱 HJ 뷰어에서 열어주세요.');
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (e) => {
       loadFromArrayBuffer(file.name, file.size, e.target.result);
@@ -1165,7 +1192,7 @@
     reader.readAsArrayBuffer(file);
   }
 
-  // Windows WebView2 앱 실행 시 명령줄 인자(.txt 연결 프로그램 열기) 수신 브리지
+  // Windows WebView2 앱 실행 시 명령줄 인자 및 브라우저 파일 선택 수신 브리지
   if (window.chrome && window.chrome.webview) {
     window.chrome.webview.addEventListener('message', (event) => {
       const msg = event.data;
