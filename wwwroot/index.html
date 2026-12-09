@@ -4,8 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#f4ecd8">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="HJ 뷰어">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <title>HJ 뷰어</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -78,6 +84,19 @@
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  @media (max-width: 700px) {
+    .top-bar { height: 48px; padding: 0 8px; }
+    .reader-wrapper { padding: 0; }
+    .book-stage { border-radius: 0; border: none; }
+    .brand-area { gap: 6px; }
+    .perf-badge { display: none; }
+    .doc-title { max-width: 36vw; }
+    .btn { padding: 7px 8px; }
+    select.encoding-select { max-width: 92px; }
+  }
+  @media (display-mode: standalone) {
+    body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  }
   html, body {
     width: 100%; height: 100%; overflow: hidden;
     background: var(--bg-outer); color: var(--text-main);
@@ -1155,6 +1174,62 @@
     renderCurrentView(false);
   }
 
+  async function loadEpubFile(file) {
+    try {
+      if (!window.JSZip) throw new Error('EPUB 라이브러리를 불러오지 못했습니다.');
+      el.perfBadge.textContent = 'EPUB 읽는 중...';
+      const zip = await JSZip.loadAsync(file);
+
+      const containerFile = zip.file('META-INF/container.xml');
+      if (!containerFile) throw new Error('EPUB 구성 정보를 찾을 수 없습니다.');
+      const containerXml = await containerFile.async('string');
+      const containerDoc = new DOMParser().parseFromString(containerXml, 'application/xml');
+      const rootfile = containerDoc.querySelector('rootfile');
+      const opfPath = rootfile && rootfile.getAttribute('full-path');
+      if (!opfPath) throw new Error('EPUB 본문 목록을 찾을 수 없습니다.');
+
+      const opfFile = zip.file(opfPath);
+      if (!opfFile) throw new Error('EPUB 본문 목록 파일을 찾을 수 없습니다.');
+      const opfXml = await opfFile.async('string');
+      const opfDoc = new DOMParser().parseFromString(opfXml, 'application/xml');
+      const manifest = {};
+      opfDoc.querySelectorAll('item').forEach((item) => {
+        manifest[item.getAttribute('id')] = item.getAttribute('href');
+      });
+
+      const basePath = opfPath.includes('/') ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1) : '';
+      const chapters = [];
+      opfDoc.querySelectorAll('itemref').forEach((itemref) => {
+        const id = itemref.getAttribute('idref');
+        const href = manifest[id];
+        if (!href) return;
+        const chapterPath = decodeURI(new URL(href, 'https://hjviewer.local/' + basePath).pathname.replace(/^\//, '').replace(/%25/g, '%'));
+        chapters.push(chapterPath);
+      });
+
+      let text = '';
+      for (const chapterPath of chapters.length ? chapters : Object.values(manifest).filter(href => /\.(xhtml|html|htm)$/i.test(href || ''))) {
+        let entry = zip.file(chapterPath);
+        if (!entry && basePath) entry = zip.file(basePath + chapterPath);
+        if (!entry) continue;
+        const html = await entry.async('string');
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        doc.querySelectorAll('script, style, nav').forEach(node => node.remove());
+        text += (doc.body ? doc.body.innerText : doc.documentElement.textContent) + '\n\n';
+      }
+
+      text = text.replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (!text) throw new Error('EPUB 본문을 찾을 수 없습니다.');
+
+      const buffer = new TextEncoder().encode(text).buffer;
+      loadFromArrayBuffer(file.name, file.size, buffer);
+      el.perfBadge.textContent = 'EPUB';
+    } catch (error) {
+      el.perfBadge.textContent = 'EPUB 열기 실패';
+      alert(error.message || 'EPUB 파일을 열 수 없습니다.');
+    }
+  }
+
   function loadFile(file) {
     if (!file) return;
     el.perfBadge.textContent = '읽는 중...';
@@ -1180,8 +1255,7 @@
     }
 
     if (extension === 'epub') {
-      el.perfBadge.textContent = 'EPUB은 앱에서만 열 수 있습니다';
-      alert('EPUB 파일은 Windows 데스크톱 HJ 뷰어에서 열어주세요.');
+      loadEpubFile(file);
       return;
     }
 
@@ -1345,6 +1419,11 @@
 
   loadSavedSettings();
   applySettingsToDOM();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
   parseDocument(SAMPLE_TEXT);
   requestAnimationFrame(() => {
     renderCurrentView(false);
