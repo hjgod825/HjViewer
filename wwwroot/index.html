@@ -471,6 +471,8 @@
   const state = {
     fileKey: 'hj-viewer-v4-sample',
     fileName: 'HJ 뷰어 - 초고속 가상 렌더링 에디션',
+    recentName: null,
+    recentSize: 0,
     rawBuffer: null,
     paragraphs: [],
     totalChars: 0,
@@ -499,6 +501,7 @@
     scrollRafPending: false,
     saveTimer: null,
     activeTab: 'toc',
+    rawText: null,
 
     settings: {
       theme: 'paper',
@@ -590,6 +593,58 @@
       return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
     } catch (_) {
       return new TextDecoder('euc-kr').decode(buffer);
+    }
+  }
+
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('HJViewerPWA', 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('documents')) {
+          db.createObjectStore('documents', { keyPath: 'id' });
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function persistRecentDocument(name = state.recentName || state.fileName, size = state.recentSize || 0) {
+    if (!state.rawText) return;
+    try {
+      const db = await openDatabase();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('documents', 'readwrite');
+        tx.objectStore('documents').put({
+          id: 'lastDocument',
+          name: name.endsWith('.txt') || name.endsWith('.epub') || name.endsWith('.log')
+            ? name
+            : state.fileName,
+          size,
+          text: state.rawText,
+          cursor: state.cursor,
+          bookmarks: state.bookmarks,
+          updatedAt: Date.now()
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch (_) {}
+  }
+
+  async function getRecentDocument() {
+    const db = await openDatabase();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction('documents', 'readonly');
+        const request = tx.objectStore('documents').get('lastDocument');
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
     }
   }
 
@@ -1038,6 +1093,8 @@
         bookmarks: state.bookmarks
       }));
     } catch (_) {}
+
+    if (state.rawText) persistRecentDocument();
   }
 
   function loadFileProgress() {
@@ -1163,15 +1220,18 @@
 
   function loadFromArrayBuffer(rawName, fileSize, buffer) {
     state.rawBuffer = buffer;
+    state.recentName = rawName;
+    state.recentSize = fileSize;
     state.fileName = rawName.replace(/\.[^.]+$/, '');
     state.fileKey = `${rawName}_${fileSize}`;
     el.docTitle.textContent = state.fileName;
     document.title = `${state.fileName} - HJ 뷰어`;
 
-    const text = decodeBuffer(state.rawBuffer, el.encodingSelect.value);
-    parseDocument(text);
+    state.rawText = decodeBuffer(state.rawBuffer, el.encodingSelect.value);
+    parseDocument(state.rawText);
     loadFileProgress();
     renderCurrentView(false);
+    persistRecentDocument(rawName, fileSize);
   }
 
   async function loadEpubFile(file) {
@@ -1289,9 +1349,10 @@
 
   el.encodingSelect.onchange = () => {
     if (!state.rawBuffer) return;
-    const text = decodeBuffer(state.rawBuffer, el.encodingSelect.value);
-    parseDocument(text);
+    state.rawText = decodeBuffer(state.rawBuffer, el.encodingSelect.value);
+    parseDocument(state.rawText);
     renderCurrentView(false);
+    persistRecentDocument();
   };
 
   document.getElementById('btnPrev').onclick = prevPage;
@@ -1419,6 +1480,19 @@
 
   loadSavedSettings();
   applySettingsToDOM();
+
+  async function openLastDocument() {
+    const recent = await getRecentDocument();
+    if (!recent || typeof recent.text !== 'string') return;
+
+    el.perfBadge.textContent = '이전 파일 여는 중...';
+    const buffer = new TextEncoder().encode(recent.text).buffer;
+    loadFromArrayBuffer(recent.name, recent.size, buffer);
+    el.perfBadge.textContent = '이전 파일 불러옴';
+  }
+
+  openLastDocument().catch(() => {});
+
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});

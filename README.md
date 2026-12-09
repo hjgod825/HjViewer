@@ -18,6 +18,8 @@ GitHub Pages 배포가 완료되면 휴대폰 브라우저에서 PWA 주소를 �
 
 PWA 배포 방법과 상세 설정은 `PWA_SETUP.md`를 참고하세요.
 
+PWA 앱을 다시 열면 마지막으로 본 TXT 또는 EPUB 본문과 읽기 위치를 자동으로 복원합니다.
+
 ## 새 버전 자동 빌드 및 배포 방법
 코드를 수정한 뒤 버전 태그(`v*`)를 푸시하면 GitHub Actions가 자동으로 self-contained `.exe` 패키지를 빌드해 Releases에 업로드합니다.
 
