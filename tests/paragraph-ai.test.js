@@ -74,6 +74,13 @@ test('local formatting merges only continuation lines and preserves standalone t
   assert.equal(result.text.replace(/\n/g, ''), '제1화 처음처지가 아니잖소.”다음 문단다음 내용.대괄호 제목[선택지]뒤 내용');
 });
 
+test('local formatting joins split Hangul lines across blank source lines', () => {
+  const source = '나올 처지가 아\n\n니잖소.”\n\n독립 세\n\n력이다';
+  const result = formatLocally(source);
+  assert.equal(result.text, '나올 처지가 아니잖소.”\n\n독립 세력이다');
+  assert.ok(result.count >= 2);
+});
+
 test('text with no internal line breaks needs no API call', async () => {
   const result = await format('\n문장\r\n', 'key', { fetch: async () => { throw new Error('unexpected request'); } });
   assert.deepEqual(result, { text: '\n문장\r\n', count: 0 });

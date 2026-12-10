@@ -97,6 +97,8 @@
     const lines = normalized.split('\n').map(line => line.trim());
     const paragraphs = [];
     let buffer = '';
+    let pendingBlank = false;
+    let removedNewlines = 0;
 
     function flush() {
       if (buffer) {
@@ -108,17 +110,31 @@
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
       const line = lines[lineIndex];
       if (!line) {
-        flush();
+        if (buffer && !endChars.some(char => buffer.endsWith(char))) pendingBlank = true;
+        else flush();
         continue;
       }
       if (standalone.test(line)) {
         flush();
         paragraphs.push(line);
+        pendingBlank = false;
         continue;
       }
-      if (buffer) {
+      if (pendingBlank && buffer) {
+        const hasHangulToHangul = /[가-힣]$/.test(buffer) && /^[가-힣]/.test(line);
+        const needsEnglishSpace = buffer.endsWith(',') || (/[A-Za-z0-9]$/.test(buffer) && /^[A-Za-z0-9]/.test(line));
+        if (!endChars.some(char => buffer.endsWith(char)) && (hasHangulToHangul || needsEnglishSpace)) {
+          buffer += needsEnglishSpace ? ' ' + line : line;
+          removedNewlines++;
+        } else {
+          flush();
+          buffer = line;
+        }
+        pendingBlank = false;
+      } else if (buffer) {
         const needsEnglishSpace = buffer.endsWith(',') || (/[A-Za-z0-9]$/.test(buffer) && /^[A-Za-z0-9]/.test(line));
         buffer += needsEnglishSpace ? ' ' + line : line;
+        removedNewlines++;
       } else {
         buffer = line;
       }
@@ -132,7 +148,7 @@
     const joined = paragraphs.join('\n\n');
     return {
       text: joined,
-      count: Math.max(0, (normalized.match(/\n/g) || []).length - (joined.match(/\n/g) || []).length)
+      count: removedNewlines
     };
   }
 
