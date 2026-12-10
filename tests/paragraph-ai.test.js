@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { format, formatLocally } = require('../wwwroot/paragraph-ai.js');
+const { format, formatLocally, isChapterLine } = require('../wwwroot/paragraph-ai.js');
 
 function mockResponse(joins) {
   return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ joins }) }] } }] }) };
@@ -79,6 +79,16 @@ test('local formatting joins split Hangul lines across blank source lines', () =
   const result = formatLocally(source);
   assert.equal(result.text, '나올 처지가 아니잖소.”\n\n독립 세력이다');
   assert.ok(result.count >= 2);
+});
+
+test('chapter title detection recognizes Korean episode numbers without percentage false positives', () => {
+  assert.equal(isChapterLine('154화 바가지'), true);
+  assert.equal(isChapterLine('제154화 바가지'), true);
+  assert.equal(isChapterLine('제154장 바가지'), true);
+  assert.equal(isChapterLine('프롤로그'), true);
+  assert.equal(isChapterLine('42.2%. 순간 최고 시청률은 무려 51%.'), false);
+  assert.equal(isChapterLine('5.16 때든 12.12 때든, 통수권자가 지휘 대신 숨어버린 까닭에'), false);
+  assert.equal(isChapterLine('CHAPTER 154 바가지'), true);
 });
 
 test('text with no internal line breaks needs no API call', async () => {

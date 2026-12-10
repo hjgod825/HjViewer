@@ -693,7 +693,6 @@
 
   function parseDocument(text) {
     const t0 = performance.now();
-    const chapterRegex = /^(제\s*\d+\s*[화장편부권회]|프롤로그|에필로그|외전|chapter\s*\d+|episode\s*\d+|\d+\s*[\.\)]\s*\S+)/i;
 
     state.paragraphs = [];
     state.chapters = [];
@@ -709,7 +708,7 @@
       const trimmed = line.trim();
 
       if (trimmed.length > 0) {
-        const isChapter = trimmed.length <= 45 && chapterRegex.test(trimmed);
+        const isChapter = ParagraphAI.isChapterLine(trimmed);
         const paraIdx = state.paragraphs.length;
         state.paragraphs.push({
           text: trimmed,

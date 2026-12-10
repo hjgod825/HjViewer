@@ -152,7 +152,14 @@
     };
   }
 
-  const api = { format, formatLocally };
+  function isChapterLine(text) {
+    if (typeof text !== 'string') return false;
+    const line = text.trim();
+    if (!line || line.length > 45) return false;
+    return /^(?:제\s*\d+\s*[화장편부권회]|\d+\s*화(?:\s|$)|프롤로그(?:\s|$)|에필로그(?:\s|$)|외전(?:\s|$)|chapter\s*\d+(?:\s|$)|episode\s*\d+(?:\s|$)|第\s*\d+\s*[화장편부권회])/i.test(line);
+  }
+
+  const api = { format, formatLocally, isChapterLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ParagraphAI = api;
 })(globalThis);
