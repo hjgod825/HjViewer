@@ -419,6 +419,15 @@
   </div>
 
   <div class="setting-group">
+    <div class="setting-label"><span>번호형 목차 감지</span></div>
+    <div class="segmented" id="numberedTocGroup">
+      <button class="seg-btn active" data-numbered-toc="false">자동 감지만</button>
+      <button class="seg-btn" data-numbered-toc="true">1. 제목 허용</button>
+    </div>
+    <div style="font-size:11px;color:var(--text-sub);line-height:1.45;margin-top:5px;">갤러리식 1. 글과 형태가 같으면 구분할 수 없습니다.</div>
+  </div>
+
+  <div class="setting-group">
     <div class="setting-label"><span>글꼴 선택</span></div>
     <select id="fontSelect" style="width:100%;padding:7px;border-radius:6px;border:1px solid var(--border-color);background:var(--bg-page);color:var(--text-main);">
       <option value="'Gowun Batang', serif">고운 바탕체 (소설 추천)</option>
@@ -555,7 +564,8 @@
       paraSpacing: 0.7,
       padV: 44,
       padH: 48,
-      indent: 1
+      indent: 1,
+      includeNumberedToc: false
     }
   };
 
@@ -612,6 +622,9 @@
     });
     document.querySelectorAll('#layoutModeGroup .seg-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.mode === s.layoutMode);
+    });
+    document.querySelectorAll('#numberedTocGroup .seg-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.numberedToc === String(s.includeNumberedToc));
     });
 
     document.getElementById('fontSelect').value = s.fontFamily;
@@ -708,7 +721,7 @@
       const trimmed = line.trim();
 
       if (trimmed.length > 0) {
-        const isChapter = ParagraphAI.isChapterLine(trimmed);
+        const isChapter = ParagraphAI.isChapterLine(trimmed, state.settings.includeNumberedToc);
         const paraIdx = state.paragraphs.length;
         state.paragraphs.push({
           text: trimmed,
@@ -1562,6 +1575,16 @@
     loadFromArrayBuffer(aiResultName, buffer.byteLength, buffer);
     aiDialog.close();
   };
+
+  document.querySelectorAll('#numberedTocGroup .seg-btn').forEach(btn => {
+    btn.onclick = () => {
+      state.settings.includeNumberedToc = btn.dataset.numberedToc === 'true';
+      applySettingsToDOM();
+      saveSettings();
+      parseDocument(state.rawText || '');
+      renderCurrentView(false);
+    };
+  });
 
   document.querySelectorAll('[data-set-theme]').forEach(btn => {
     btn.onclick = () => {

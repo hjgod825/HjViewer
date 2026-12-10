@@ -89,6 +89,12 @@ test('chapter title detection recognizes Korean episode numbers without percenta
   assert.equal(isChapterLine('42.2%. 순간 최고 시청률은 무려 51%.'), false);
   assert.equal(isChapterLine('5.16 때든 12.12 때든, 통수권자가 지휘 대신 숨어버린 까닭에'), false);
   assert.equal(isChapterLine('CHAPTER 154 바가지'), true);
+  assert.equal(isChapterLine('1. 제목'), false);
+  assert.equal(isChapterLine('1. 제목', true), true);
+  assert.equal(isChapterLine('2. (제목)', true), true);
+  assert.equal(isChapterLine('1) 제목', true), true);
+  assert.equal(isChapterLine('1. 글', true), true);
+  assert.equal(isChapterLine('42.2%. 순간 최고 시청률', true), false);
 });
 
 test('text with no internal line breaks needs no API call', async () => {

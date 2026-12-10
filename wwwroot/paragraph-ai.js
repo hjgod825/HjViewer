@@ -152,11 +152,18 @@
     };
   }
 
-  function isChapterLine(text) {
+  function isChapterLine(text, includeNumberedToc = false) {
     if (typeof text !== 'string') return false;
     const line = text.trim();
     if (!line || line.length > 45) return false;
-    return /^(?:제\s*\d+\s*[화장편부권회]|\d+\s*화(?:\s|$)|프롤로그(?:\s|$)|에필로그(?:\s|$)|외전(?:\s|$)|chapter\s*\d+(?:\s|$)|episode\s*\d+(?:\s|$)|第\s*\d+\s*[화장편부권회])/i.test(line);
+    if (/^(?:제\s*\d+\s*[화장편부권회]|\d+\s*화(?:\s|$)|프롤로그(?:\s|$)|에필로그(?:\s|$)|외전(?:\s|$)|chapter\s*\d+(?:\s|$)|episode\s*\d+(?:\s|$)|第\s*\d+\s*[화장편부권회])/i.test(line)) return true;
+    if (!includeNumberedToc) return false;
+    const numbered = /^\d+\.(?:\s+)(.+)$/u.exec(line) || /^\d+\)\s*(.+)$/u.exec(line);
+    if (!numbered) return false;
+    const title = numbered[1].trim();
+    if (!title || title.length > 35) return false;
+    if (/[.!?。！？…]{1,}$/.test(title)) return false;
+    return true;
   }
 
   const api = { format, formatLocally, isChapterLine };
