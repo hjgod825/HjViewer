@@ -463,15 +463,20 @@
 <div class="drop-overlay" id="dropOverlay">여기에 TXT 또는 EPUB 파일을 놓아 열기</div>
 
 <dialog class="ai-dialog" id="aiDialog" aria-labelledby="aiTitle">
-  <h2 id="aiTitle">AI 문단 정리</h2>
-  <p>잘못 끊긴 줄바꿈만 삭제합니다. 글자와 기존 띄어쓰기는 바꾸지 않으며 결과는 별도 TXT로 저장하거나 뷰어에서 열 수 있습니다. AI의 판단이 틀릴 수 있으니 결과를 확인하세요.</p>
-  <p>시작하면 현재 본문의 줄바꿈 주변 내용이 Google Gemini로 전송됩니다. 무료 서비스에서는 Google이 데이터를 제품 개선에 사용할 수 있습니다. 민감하거나 전송 권한이 없는 내용은 사용하지 마세요. 대용량 파일은 여러 요청이 필요하며 무료 한도에 걸릴 수 있습니다. 유료 결제가 설정된 계정은 요금이 발생할 수 있습니다.</p>
-  <p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio에서 API 키 발급</a> · <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">요금 및 무료 한도</a></p>
-  <label for="aiKey">Gemini API 키 (저장되지 않음)</label>
-  <input id="aiKey" type="password" autocomplete="off" spellcheck="false">
-  <p id="aiStatus" role="status" aria-live="polite">파일을 열고 시작하세요.</p>
+  <h2 id="aiTitle">문단 정리</h2>
+  <p>인터넷이나 API 키 없이도 장편 소설의 잘린 줄바꿈을 규칙으로 정리합니다. 원문 전송과 무료 한도 문제가 없지만 부정확한 줄바꿈은 결과를 확인한 뒤만 저장하세요.</p>
+  <p>독립 줄 보호: 장/화 제목, 구분선과 대괄호·소괄호 제목은 문단에 합치지 않습니다. 문장 종결부호 기준으로 문단을 나누며, 한글 대사는 띄어쓰기를 억지로 바꾸지 않습니다.</p>
+  <details>
+    <summary>Gemini 외부 전송 방식 (선택)</summary>
+    <p>다음 API 키 방식은 무료 한도와 외부 전송 제한이 있습니다. 민감한 본문은 사용하지 마세요.</p>
+    <p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio에서 API 키 발급</a></p>
+    <label for="aiKey">Gemini API 키 (저장되지 않음)</label>
+    <input id="aiKey" type="password" autocomplete="off" spellcheck="false">
+  </details>
+  <p id="aiStatus" role="status" aria-live="polite">파일을 열고 로컬 정리로 시작하세요.</p>
   <div class="ai-actions">
-    <button class="btn primary" id="aiStart">전송에 동의하고 시작</button>
+    <button class="btn primary" id="aiLocalStart">인터넷 없이 로컬 정리</button>
+    <button class="btn" id="aiStart">Gemini로 정리</button>
     <button class="btn" id="aiCancel" disabled>취소</button>
     <button class="btn" id="aiDownload" disabled>TXT 저장</button>
     <button class="btn" id="aiOpen" disabled>결과 열기</button>
@@ -1451,6 +1456,30 @@
     else aiDialog.close();
   };
   aiCancel.onclick = () => { if (aiController) aiController.abort(); };
+
+  document.getElementById('aiLocalStart').onclick = () => {
+    if (!state.rawText) { aiStatus.textContent = '먼저 파일을 열어 주세요.'; return; }
+    aiDownload.disabled = true;
+    aiOpen.disabled = true;
+    aiResult = null;
+    aiStatus.textContent = '로컬 규칙으로 정리 중... 원본은 변경되지 않습니다.';
+    setTimeout(() => {
+      try {
+        const result = ParagraphAI.formatLocally(state.rawText, {
+          onProgress: (done, total) => {
+            aiStatus.textContent = `로컬 정리 중... ${Math.floor(done / total * 100)}%`;
+          }
+        });
+        aiResult = result.text;
+        aiResultName = `${state.fileName}_문단정리.txt`;
+        aiDownload.disabled = false;
+        aiOpen.disabled = false;
+        aiStatus.textContent = `완료: 줄바꿈 규칙 ${result.count.toLocaleString()}곳을 정리했습니다. 원문은 변경되지 않았습니다.`;
+      } catch (error) {
+        aiStatus.textContent = `정리 실패: ${error.message}`;
+      }
+    }, 20);
+  };
 
   function createDesktopGeminiFetch() {
     let sequence = 0;

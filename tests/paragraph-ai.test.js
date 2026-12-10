@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { format } = require('../wwwroot/paragraph-ai.js');
+const { format, formatLocally } = require('../wwwroot/paragraph-ai.js');
 
 function mockResponse(joins) {
   return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ joins }) }] } }] }) };
@@ -65,6 +65,13 @@ test('cancellation stops before the next request', async () => {
     return mockResponse([0]);
   } }), { name: 'AbortError' });
   assert.equal(calls, 1);
+});
+
+test('local formatting merges only continuation lines and preserves standalone titles', () => {
+  const source = '제1화 처음\n처지가 아\n니잖소.”\n다음 문단\n다음 내용.\n\n대괄호 제목\n[선택지]\n뒤 내용';
+  const result = formatLocally(source);
+  assert.equal(result.text, '제1화 처음\n\n처지가 아니잖소.”\n\n다음 문단다음 내용.\n\n대괄호 제목\n\n[선택지]\n\n뒤 내용');
+  assert.equal(result.text.replace(/\n/g, ''), '제1화 처음처지가 아니잖소.”다음 문단다음 내용.대괄호 제목[선택지]뒤 내용');
 });
 
 test('text with no internal line breaks needs no API call', async () => {

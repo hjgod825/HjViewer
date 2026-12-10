@@ -88,7 +88,55 @@
     return { text: parts.join(''), count: removed.length };
   }
 
-  const api = { format };
+  function formatLocally(text, options = {}) {
+    if (typeof text !== 'string') throw new Error('정리할 본문이 없습니다.');
+
+    const standalone = /(^(?:제\s*)?\d+\s*[화장편부권회].*|^\d+\s*[.)]\s*\S.*|^[*\-=~#]{3,}$|^\*\s*\*\s*\*$|^\[.*\]$|^<.*>$)/i;
+    const endChars = ['.', '!', '?', '…', '"', '”', '’', "'", ')', ']', '>', '』', '」', '─', '-', '~', 'ㅋ', 'ㅎ', 'ㅠ', 'ㅜ'];
+    const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const lines = normalized.split('\n').map(line => line.trim());
+    const paragraphs = [];
+    let buffer = '';
+
+    function flush() {
+      if (buffer) {
+        paragraphs.push(buffer);
+        buffer = '';
+      }
+    }
+
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+      const line = lines[lineIndex];
+      if (!line) {
+        flush();
+        continue;
+      }
+      if (standalone.test(line)) {
+        flush();
+        paragraphs.push(line);
+        continue;
+      }
+      if (buffer) {
+        const needsEnglishSpace = buffer.endsWith(',') || (/[A-Za-z0-9]$/.test(buffer) && /^[A-Za-z0-9]/.test(line));
+        buffer += needsEnglishSpace ? ' ' + line : line;
+      } else {
+        buffer = line;
+      }
+      if (endChars.some(char => buffer.endsWith(char))) {
+        flush();
+      }
+      if (options.onProgress) options.onProgress(lineIndex + 1, lines.length);
+    }
+    flush();
+
+    const joined = paragraphs.join('\n\n');
+    return {
+      text: joined,
+      count: Math.max(0, (normalized.match(/\n/g) || []).length - (joined.match(/\n/g) || []).length)
+    };
+  }
+
+  const api = { format, formatLocally };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ParagraphAI = api;
 })(globalThis);
