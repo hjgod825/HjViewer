@@ -1451,6 +1451,38 @@
     else aiDialog.close();
   };
   aiCancel.onclick = () => { if (aiController) aiController.abort(); };
+
+  function createDesktopGeminiFetch() {
+    let sequence = 0;
+    const pending = new Map();
+    const listener = (event) => {
+      const msg = event.data;
+      if (!msg || msg.type !== 'geminiResponse' || !pending.has(msg.id)) return;
+      const resolver = pending.get(msg.id);
+      pending.delete(msg.id);
+      resolver(msg);
+    };
+    window.chrome.webview.addEventListener('message', listener);
+    return async (url, options) => {
+      const id = `gemini-${Date.now()}-${++sequence}`;
+      const body = JSON.parse(options.body);
+      const key = options.headers['x-goog-api-key'];
+      const result = await new Promise((resolve, reject) => {
+        pending.set(id, resolve);
+        if (options.signal) options.signal.addEventListener('abort', () => {
+          pending.delete(id);
+          reject(new DOMException('취소됨', 'AbortError'));
+        }, { once: true });
+        window.chrome.webview.postMessage({ type: 'geminiRequest', id, url, key, body });
+      });
+      return {
+        ok: result.ok,
+        status: result.status,
+        json: async () => JSON.parse(result.body)
+      };
+    };
+  }
+
   aiStart.onclick = async () => {
     if (!state.rawText) { aiStatus.textContent = '먼저 파일을 열어 주세요.'; return; }
     const key = aiKey.value.trim();
@@ -1465,9 +1497,11 @@
     aiCancel.disabled = false;
     aiController = new AbortController();
     aiStatus.textContent = '정리 중... 원본은 변경되지 않습니다.';
+    const aiFetch = window.chrome && window.chrome.webview ? createDesktopGeminiFetch() : undefined;
     try {
       const result = await ParagraphAI.format(source, key, {
         signal: aiController.signal,
+        fetch: aiFetch,
         onProgress: (done, total) => { aiStatus.textContent = `정리 중... ${Math.floor(done / total * 100)}%`; }
       });
       aiResult = result.text;

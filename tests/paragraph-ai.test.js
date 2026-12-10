@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { format } = require('../wwwroot/paragraph-ai.js');
 
 function mockResponse(joins) {
-  return { ok: true, json: async () => ({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify({ joins }) }] }] }) };
+  return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ joins }) }] } }] }) };
 }
 
 test('removes only selected newline runs while preserving all other characters', async () => {
@@ -19,7 +19,8 @@ test('removes only selected newline runs while preserving all other characters',
   assert.equal(result.count, 1);
   assert.equal(result.text.replace(/[\r\n]/g, ''), source.replace(/[\r\n]/g, ''));
   assert.equal(request.headers['x-goog-api-key'], 'test-key');
-  assert.equal(JSON.parse(request.body).response_format.mime_type, 'application/json');
+  assert.ok(request.body.includes('gemini-2.5-flash') === false);
+  assert.equal(JSON.parse(request.body).generationConfig.responseMimeType, 'application/json');
 });
 
 test('covers boundaries across batches without losing content', async () => {
@@ -27,7 +28,8 @@ test('covers boundaries across batches without losing content', async () => {
   const sizes = [];
   const progress = [];
   const result = await format(source, 'key', { fetch: async (_, request) => {
-    const input = JSON.parse(JSON.parse(request.body).input);
+    const body = JSON.parse(request.body);
+    const input = JSON.parse(body.contents[0].parts[0].text);
     sizes.push(input.length);
     return mockResponse([0]);
   }, onProgress: done => progress.push(done) });
@@ -43,7 +45,7 @@ test('rejects invalid and failed API responses without a partial result', async 
     await assert.rejects(format('아\n니', 'key', { fetch: async () => mockResponse(joins) }), /잘못된/);
   }
   await assert.rejects(format('아\n니', 'key', { fetch: async () => ({ ok: false, status: 429 }) }), /429/);
-  await assert.rejects(format('아\n니', 'key', { fetch: async () => ({ ok: true, json: async () => ({ status: 'failed' }) }) }), /완료된/);
+  await assert.rejects(format('아\n니', 'key', { fetch: async () => ({ ok: true, json: async () => ({ candidates: [] }) }) }), /결과를 반환하지/);
   let calls = 0;
   const source = Array.from({ length: 100 }, () => '글').join('\n');
   await assert.rejects(format(source, 'key', { fetch: async () => {

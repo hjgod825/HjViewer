@@ -99,6 +99,18 @@ public sealed class MainForm : Form
                         byte[] bytes = Convert.FromBase64String(base64Prop.GetString() ?? "");
                         SendBytesToWebView(name, bytes);
                     }
+                    else if (type == "geminiRequest")
+                    {
+                        if (!root.TryGetProperty("id", out var idProp)) return;
+                        if (!root.TryGetProperty("url", out var urlProp)) return;
+                        if (!root.TryGetProperty("key", out var keyProp)) return;
+                        if (!root.TryGetProperty("body", out var bodyProp)) return;
+                        _ = HandleGeminiRequestAsync(
+                            idProp.GetString() ?? "",
+                            urlProp.GetString() ?? "",
+                            keyProp.GetString() ?? "",
+                            bodyProp.GetRawText());
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -187,6 +199,50 @@ public sealed class MainForm : Form
         catch
         {
             // 네트워크 오류나 업데이트 서버 오류는 앱 사용을 막지 않는다.
+        }
+    }
+
+    private async Task HandleGeminiRequestAsync(string id, string url, string key, string body)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(key))
+                throw new ArgumentException("Gemini 요청 정보가 올바르지 않습니다.");
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var endpoint) ||
+                endpoint.Scheme != Uri.UriSchemeHttps ||
+                !endpoint.Host.Equals("generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Gemini 요청 주소가 올바르지 않습니다.");
+
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            request.Headers.Add("x-goog-api-key", key);
+            request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await client.SendAsync(request);
+            string responseBody = await response.Content.ReadAsStringAsync();
+            var payload = new
+            {
+                type = "geminiResponse",
+                id,
+                ok = response.IsSuccessStatusCode,
+                status = (int)response.StatusCode,
+                body = responseBody
+            };
+            _webView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload));
+        }
+        catch (Exception ex)
+        {
+            var payload = new
+            {
+                type = "geminiResponse",
+                id,
+                ok = false,
+                status = 0,
+                body = JsonSerializer.Serialize(new
+                {
+                    error = new { message = ex.Message }
+                })
+            };
+            _webView.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload));
         }
     }
 
