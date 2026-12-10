@@ -12,14 +12,14 @@ test('removes only selected newline runs while preserving all other characters',
   const source = '\r\n처지가 아\r\n\r\n니잖소.”\n\n다음 문단\t그대로\r끝\n';
   let request;
   const result = await format(source, 'test-key', { fetch: async (url, options) => {
-    request = options;
+    request = { ...options, url };
     return mockResponse([0]);
   } });
   assert.equal(result.text, '\r\n처지가 아니잖소.”\n\n다음 문단\t그대로\r끝\n');
   assert.equal(result.count, 1);
   assert.equal(result.text.replace(/[\r\n]/g, ''), source.replace(/[\r\n]/g, ''));
   assert.equal(request.headers['x-goog-api-key'], 'test-key');
-  assert.ok(request.body.includes('gemini-2.5-flash') === false);
+  assert.ok(request.url.endsWith('/models/gemini-3.5-flash-lite:generateContent'));
   assert.equal(JSON.parse(request.body).generationConfig.responseMimeType, 'application/json');
 });
 

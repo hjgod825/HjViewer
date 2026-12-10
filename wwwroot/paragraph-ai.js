@@ -3,7 +3,7 @@
 
   const BATCH_SIZE = 80;
   const CONTEXT = 180;
-  const MODEL = 'gemini-2.5-flash';
+  const MODEL = 'gemini-3.5-flash-lite';
 
   async function suggestJoins(batch, apiKey, signal, fetchImpl) {
     const boundaries = batch.map((item, index) => ({ id: index, before: item.before, after: item.after }));
