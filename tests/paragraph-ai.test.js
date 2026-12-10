@@ -1,0 +1,71 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { format } = require('../wwwroot/paragraph-ai.js');
+
+function mockResponse(joins) {
+  return { ok: true, json: async () => ({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify({ joins }) }] }] }) };
+}
+
+test('removes only selected newline runs while preserving all other characters', async () => {
+  const source = '\r\n처지가 아\r\n\r\n니잖소.”\n\n다음 문단\t그대로\r끝\n';
+  let request;
+  const result = await format(source, 'test-key', { fetch: async (url, options) => {
+    request = options;
+    return mockResponse([0]);
+  } });
+  assert.equal(result.text, '\r\n처지가 아니잖소.”\n\n다음 문단\t그대로\r끝\n');
+  assert.equal(result.count, 1);
+  assert.equal(result.text.replace(/[\r\n]/g, ''), source.replace(/[\r\n]/g, ''));
+  assert.equal(request.headers['x-goog-api-key'], 'test-key');
+  assert.equal(JSON.parse(request.body).response_format.mime_type, 'application/json');
+});
+
+test('covers boundaries across batches without losing content', async () => {
+  const source = Array.from({ length: 164 }, (_, i) => `줄${i}`).join('\n');
+  const sizes = [];
+  const progress = [];
+  const result = await format(source, 'key', { fetch: async (_, request) => {
+    const input = JSON.parse(JSON.parse(request.body).input);
+    sizes.push(input.length);
+    return mockResponse([0]);
+  }, onProgress: done => progress.push(done) });
+  assert.deepEqual(sizes, [80, 80, 3]);
+  assert.equal(result.count, 3);
+  assert.equal(result.text.replace(/[\r\n]/g, ''), source.replace(/[\r\n]/g, ''));
+  assert.equal(progress.length, 3);
+  assert.ok(progress[0] < progress[1] && progress[1] < progress[2]);
+});
+
+test('rejects invalid and failed API responses without a partial result', async () => {
+  for (const joins of [[3], [0, 0], ['0']]) {
+    await assert.rejects(format('아\n니', 'key', { fetch: async () => mockResponse(joins) }), /잘못된/);
+  }
+  await assert.rejects(format('아\n니', 'key', { fetch: async () => ({ ok: false, status: 429 }) }), /429/);
+  await assert.rejects(format('아\n니', 'key', { fetch: async () => ({ ok: true, json: async () => ({ status: 'failed' }) }) }), /완료된/);
+  let calls = 0;
+  const source = Array.from({ length: 100 }, () => '글').join('\n');
+  await assert.rejects(format(source, 'key', { fetch: async () => {
+    calls++;
+    return calls === 1 ? mockResponse([0]) : { ok: false, status: 429 };
+  } }), /429/);
+  assert.equal(calls, 2);
+});
+
+test('cancellation stops before the next request', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const source = Array.from({ length: 100 }, () => '글').join('\n');
+  await assert.rejects(format(source, 'key', { signal: controller.signal, fetch: async () => {
+    calls++;
+    controller.abort();
+    return mockResponse([0]);
+  } }), { name: 'AbortError' });
+  assert.equal(calls, 1);
+});
+
+test('text with no internal line breaks needs no API call', async () => {
+  const result = await format('\n문장\r\n', 'key', { fetch: async () => { throw new Error('unexpected request'); } });
+  assert.deepEqual(result, { text: '\n문장\r\n', count: 0 });
+});

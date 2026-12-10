@@ -1,7 +1,8 @@
-const CACHE_NAME = 'hj-viewer-v1';
+const CACHE_NAME = 'hj-viewer-v2';
 const APP_FILES = [
   './',
   './index.html',
+  './paragraph-ai.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png'

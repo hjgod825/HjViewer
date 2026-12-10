@@ -316,6 +316,25 @@
     .doc-title { max-width: 110px; }
     .perf-badge { display: none; }
   }
+  @media (max-width: 600px) {
+    .logo-badge, .doc-title { display: none; }
+    .actions { gap: 3px; }
+    .top-bar .btn { padding: 6px; font-size: 12px; }
+    select.encoding-select { max-width: 72px; }
+  }
+  .ai-dialog {
+    margin: auto; width: min(520px, calc(100vw - 28px)); max-height: 90vh; overflow-y: auto;
+    padding: 20px; border: 1px solid var(--border-color); border-radius: 12px;
+    color: var(--text-main); background: var(--bg-page);
+  }
+  .ai-dialog::backdrop { background: rgba(0,0,0,0.6); }
+  .ai-dialog h2 { font-size: 18px; margin-bottom: 12px; }
+  .ai-dialog p { font-size: 13px; line-height: 1.6; margin-bottom: 10px; }
+  .ai-dialog a { color: var(--accent); }
+  .ai-dialog input { width: 100%; padding: 8px; margin: 6px 0 12px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-page); color: var(--text-main); }
+  .ai-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .ai-dialog button:disabled { opacity: 0.5; cursor: default; }
+  #aiStatus { white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
 </head>
 <body data-theme="paper">
@@ -335,6 +354,7 @@
     </select>
     <button class="btn" id="btnBookmark" title="책갈피 추가 (B)">🔖</button>
     <button class="btn" id="btnSettings" title="보기 설정">⚙ 설정</button>
+    <button class="btn" id="btnParagraphAI" title="AI 문단 정리">문단 정리</button>
     <label for="fileInput" class="btn primary" id="btnOpenFile">📂 파일 열기</label>
     <input type="file" id="fileInput" class="sr-file-input" accept=".txt,.text,.log,.epub,text/plain,application/epub+zip">
   </div>
@@ -442,6 +462,24 @@
 
 <div class="drop-overlay" id="dropOverlay">여기에 TXT 또는 EPUB 파일을 놓아 열기</div>
 
+<dialog class="ai-dialog" id="aiDialog" aria-labelledby="aiTitle">
+  <h2 id="aiTitle">AI 문단 정리</h2>
+  <p>잘못 끊긴 줄바꿈만 삭제합니다. 글자와 기존 띄어쓰기는 바꾸지 않으며 결과는 별도 TXT로 저장하거나 뷰어에서 열 수 있습니다. AI의 판단이 틀릴 수 있으니 결과를 확인하세요.</p>
+  <p>시작하면 현재 본문의 줄바꿈 주변 내용이 Google Gemini로 전송됩니다. 무료 서비스에서는 Google이 데이터를 제품 개선에 사용할 수 있습니다. 민감하거나 전송 권한이 없는 내용은 사용하지 마세요. 대용량 파일은 여러 요청이 필요하며 무료 한도에 걸릴 수 있습니다. 유료 결제가 설정된 계정은 요금이 발생할 수 있습니다.</p>
+  <p><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio에서 API 키 발급</a> · <a href="https://ai.google.dev/gemini-api/docs/pricing" target="_blank" rel="noopener noreferrer">요금 및 무료 한도</a></p>
+  <label for="aiKey">Gemini API 키 (저장되지 않음)</label>
+  <input id="aiKey" type="password" autocomplete="off" spellcheck="false">
+  <p id="aiStatus" role="status" aria-live="polite">파일을 열고 시작하세요.</p>
+  <div class="ai-actions">
+    <button class="btn primary" id="aiStart">전송에 동의하고 시작</button>
+    <button class="btn" id="aiCancel" disabled>취소</button>
+    <button class="btn" id="aiDownload" disabled>TXT 저장</button>
+    <button class="btn" id="aiOpen" disabled>결과 열기</button>
+    <button class="btn" id="aiClose">닫기</button>
+  </div>
+</dialog>
+
+<script src="paragraph-ai.js"></script>
 <script>
 (() => {
   const SAMPLE_TEXT = `제1화 HJ 뷰어 - 부드러운 스크롤 & 초고속 엔진
@@ -1385,6 +1423,83 @@
   });
 
   document.getElementById('btnSettings').onclick = () => el.settingsPanel.classList.toggle('open');
+
+  const aiDialog = document.getElementById('aiDialog');
+  const aiKey = document.getElementById('aiKey');
+  const aiStatus = document.getElementById('aiStatus');
+  const aiStart = document.getElementById('aiStart');
+  const aiCancel = document.getElementById('aiCancel');
+  const aiDownload = document.getElementById('aiDownload');
+  const aiOpen = document.getElementById('aiOpen');
+  let aiController = null;
+  let aiResult = null;
+  let aiResultName = '';
+
+  document.getElementById('btnParagraphAI').onclick = () => {
+    el.settingsPanel.classList.remove('open');
+    aiDialog.showModal();
+  };
+  aiDialog.addEventListener('cancel', event => {
+    if (aiController) {
+      event.preventDefault();
+      aiController.abort();
+    }
+  });
+  aiDialog.addEventListener('close', () => { aiKey.value = ''; });
+  document.getElementById('aiClose').onclick = () => {
+    if (aiController) aiController.abort();
+    else aiDialog.close();
+  };
+  aiCancel.onclick = () => { if (aiController) aiController.abort(); };
+  aiStart.onclick = async () => {
+    if (!state.rawText) { aiStatus.textContent = '먼저 파일을 열어 주세요.'; return; }
+    const key = aiKey.value.trim();
+    if (!key) { aiStatus.textContent = 'Gemini API 키를 입력해 주세요.'; return; }
+    const source = state.rawText;
+    const sourceName = state.fileName;
+    aiResult = null;
+    aiDownload.disabled = true;
+    aiOpen.disabled = true;
+    aiStart.disabled = true;
+    aiKey.disabled = true;
+    aiCancel.disabled = false;
+    aiController = new AbortController();
+    aiStatus.textContent = '정리 중... 원본은 변경되지 않습니다.';
+    try {
+      const result = await ParagraphAI.format(source, key, {
+        signal: aiController.signal,
+        onProgress: (done, total) => { aiStatus.textContent = `정리 중... ${Math.floor(done / total * 100)}%`; }
+      });
+      aiResult = result.text;
+      aiResultName = `${sourceName}_문단정리.txt`;
+      aiDownload.disabled = false;
+      aiOpen.disabled = false;
+      aiStatus.textContent = `완료: 줄바꿈 ${result.count.toLocaleString()}곳을 정리했습니다. 결과를 확인하고 별도로 저장하세요.`;
+    } catch (error) {
+      aiStatus.textContent = error.name === 'AbortError' ? '취소했습니다. 원본은 변경되지 않았습니다.' : `정리 실패: ${error.message}`;
+    } finally {
+      aiController = null;
+      aiStart.disabled = false;
+      aiKey.disabled = false;
+      aiCancel.disabled = true;
+    }
+  };
+  aiDownload.onclick = () => {
+    if (aiResult === null) return;
+    const url = URL.createObjectURL(new Blob([aiResult], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = aiResultName;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  aiOpen.onclick = () => {
+    if (aiResult === null) return;
+    const buffer = new TextEncoder().encode(aiResult).buffer;
+    el.encodingSelect.value = 'utf-8';
+    loadFromArrayBuffer(aiResultName, buffer.byteLength, buffer);
+    aiDialog.close();
+  };
 
   document.querySelectorAll('[data-set-theme]').forEach(btn => {
     btn.onclick = () => {
