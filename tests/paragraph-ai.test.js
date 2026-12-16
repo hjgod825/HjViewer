@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { format, formatLocally, isChapterLine, findCurrentChapterIndex } = require('../wwwroot/paragraph-ai.js');
+const { format, formatLocally, isChapterLine, findCurrentChapterIndex, getChapterLabel, getChapterReadStatus } = require('../wwwroot/paragraph-ai.js');
 
 function mockResponse(joins) {
   return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ joins }) }] } }] }) };
@@ -105,6 +105,21 @@ test('finds the latest chapter start at or below the current offset', () => {
   assert.equal(findCurrentChapterIndex(chapters, 700), 1);
   assert.equal(findCurrentChapterIndex(chapters, 10000), 2);
   assert.equal(findCurrentChapterIndex([], 100), -1);
+});
+
+test('chapter label and read status reflect the current offset', () => {
+  const chapters = [
+    { title: '154화 바가지', charStart: 100 },
+    { title: '155화 자업자득', charStart: 500 },
+    { title: '프롤로그', charStart: 900 }
+  ];
+  assert.equal(getChapterLabel(chapters[0]), '154화');
+  assert.equal(getChapterLabel(chapters[2]), '프롤로그');
+  assert.equal(getChapterReadStatus(chapters, 99, 0), 'unread');
+  assert.equal(getChapterReadStatus(chapters, 499, 0), 'current');
+  assert.equal(getChapterReadStatus(chapters, 500, 0), 'read');
+  assert.equal(getChapterReadStatus(chapters, 500, 1), 'current');
+  assert.equal(getChapterReadStatus(chapters, 700, 2), 'unread');
 });
 
 test('text with no internal line breaks needs no API call', async () => {

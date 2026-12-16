@@ -183,7 +183,26 @@
     return found;
   }
 
-  const api = { format, formatLocally, isChapterLine, findCurrentChapterIndex };
+  function getChapterLabel(chapter) {
+    if (!chapter || typeof chapter.title !== 'string') return '현재 위치';
+    const title = chapter.title.trim();
+    const episode = /^(?:제\s*)?(\d+)\s*화/u.exec(title);
+    if (episode) return `${Number(episode[1])}화`;
+    const chapterNumber = /^(?:제\s*)?(\d+)\s*장/u.exec(title);
+    if (chapterNumber) return `${Number(chapterNumber[1])}장`;
+    return title.length > 45 ? title.slice(0, 42) + '...' : title;
+  }
+
+  function getChapterReadStatus(chapters, currentOffset, chapterIndex) {
+    const currentIndex = findCurrentChapterIndex(chapters, currentOffset);
+    if (chapterIndex < 0 || chapterIndex >= chapters.length) return 'unread';
+    if (currentIndex < 0) return 'unread';
+    if (chapterIndex < currentIndex) return 'read';
+    if (chapterIndex === currentIndex) return 'current';
+    return 'unread';
+  }
+
+  const api = { format, formatLocally, isChapterLine, findCurrentChapterIndex, getChapterLabel, getChapterReadStatus };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ParagraphAI = api;
 })(globalThis);

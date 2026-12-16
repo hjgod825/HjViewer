@@ -275,7 +275,40 @@
     color: var(--accent); font-weight: 700;
     border-left: 3px solid var(--accent); padding-left: 7px;
   }
+  .list-item.read { opacity: 0.48; }
+  .list-item.read small { color: var(--text-sub); }
+  .list-item.unread { opacity: 1; }
+  .list-item.current { box-shadow: inset 0 0 0 1px var(--accent); }
   .list-item small { display: block; color: var(--text-sub); margin-top: 3px; font-size: 11px; }
+
+  .jump-toast {
+    position: fixed; left: 50%; bottom: 58px; transform: translate(-50%, 16px);
+    width: max-content; max-width: calc(100vw - 24px); min-height: 44px;
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px;
+    border: 1px solid var(--border-color); border-radius: 10px;
+    background: var(--bg-page); color: var(--text-main); box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+    z-index: 65; opacity: 0; pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .jump-toast.open { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .jump-toast button, .resume-card button {
+    border: 0; border-radius: 7px; padding: 7px 9px; cursor: pointer;
+    background: var(--accent); color: #fff; font-size: 12px; white-space: nowrap;
+  }
+
+  .resume-card {
+    position: fixed; top: 60px; left: 50%; transform: translate(-50%, -12px);
+    width: max-content; max-width: calc(100vw - 24px); min-height: 46px;
+    display: flex; align-items: center; gap: 8px; padding: 8px 9px 8px 13px;
+    border: 1px solid var(--border-color); border-radius: 10px;
+    background: var(--bg-page); color: var(--text-main); box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+    z-index: 64; opacity: 0; pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .resume-card.open { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  .resume-card button.secondary {
+    background: transparent; color: var(--text-main); border: 1px solid var(--border-color);
+  }
 
   /* 설정 패널 */
   .settings-panel {
@@ -391,6 +424,17 @@
   <button class="btn icon-only" id="btnNext">▶</button>
   <span class="page-info" id="pageInfo">1 / 1쪽 (0.0%)</span>
 </footer>
+
+<div class="jump-toast" id="jumpToast" role="status" aria-live="polite">
+  <span id="jumpToastText"></span>
+  <button id="jumpToastReturn" type="button">이전 위치로 돌아가기</button>
+</div>
+
+<div class="resume-card" id="resumeCard" role="status" aria-live="polite">
+  <span id="resumeCardText"></span>
+  <button id="resumeContinue" type="button">이어읽기</button>
+  <button id="resumeOpenToc" type="button" class="secondary">목차 열기</button>
+</div>
 
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
 <aside class="side-drawer" id="sideDrawer">
@@ -559,6 +603,9 @@
     saveTimer: null,
     activeTab: 'toc',
     rawText: null,
+    jumpReturn: null,
+    jumpToastTimer: null,
+    resumeCardTimer: null,
 
     settings: {
       theme: 'paper',
@@ -594,7 +641,12 @@
     drawerBackdrop: document.getElementById('drawerBackdrop'),
     drawerBody: document.getElementById('drawerBody'),
     settingsPanel: document.getElementById('settingsPanel'),
-    dropOverlay: document.getElementById('dropOverlay')
+    dropOverlay: document.getElementById('dropOverlay'),
+    jumpToast: document.getElementById('jumpToast'),
+    jumpToastText: document.getElementById('jumpToastText'),
+    jumpToastReturn: document.getElementById('jumpToastReturn'),
+    resumeCard: document.getElementById('resumeCard'),
+    resumeCardText: document.getElementById('resumeCardText')
   };
 
   function loadSavedSettings() {
@@ -1185,8 +1237,9 @@
       let activeItem = null;
       state.chapters.forEach((ch, chapterIndex) => {
         const item = document.createElement('div');
-        item.className = 'list-item';
-        if (chapterIndex === currentChapterIndex) {
+        const readStatus = ParagraphAI.getChapterReadStatus(state.chapters, currentOffset, chapterIndex);
+        item.className = `list-item ${readStatus}`;
+        if (readStatus === 'current') {
           item.classList.add('active');
           item.setAttribute('aria-current', 'true');
           activeItem = item;
@@ -1194,8 +1247,19 @@
         const pct = ((ch.charStart / state.totalChars) * 100).toFixed(1);
         item.innerHTML = `${ch.title}<small>${pct}% 지점</small>`;
         item.onclick = () => {
+          const previousOffset = getCurrentCharPosition();
+          const targetOffset = ch.charStart;
+          if (previousOffset !== targetOffset) {
+            state.jumpReturn = {
+              charOffset: previousOffset,
+              cursor: { ...state.cursor }
+            };
+          } else {
+            state.jumpReturn = null;
+          }
           jumpToParagraph(ch.paraIdx);
           closeDrawer();
+          if (state.jumpReturn) showJumpToast(ch);
         };
         body.appendChild(item);
       });
@@ -1296,7 +1360,57 @@
     el.sideDrawer.classList.remove('open');
   }
 
-  function loadFromArrayBuffer(rawName, fileSize, buffer) {
+  function showJumpToast(chapter) {
+    clearTimeout(state.jumpToastTimer);
+    el.jumpToastText.textContent = `${ParagraphAI.getChapterLabel(chapter)}로 이동됨`;
+    el.jumpToast.classList.add('open');
+    state.jumpToastTimer = setTimeout(() => {
+      el.jumpToast.classList.remove('open');
+      state.jumpReturn = null;
+    }, 4000);
+  }
+
+  function hideJumpToast() {
+    clearTimeout(state.jumpToastTimer);
+    el.jumpToast.classList.remove('open');
+  }
+
+  function returnToPreviousPosition() {
+    if (!state.jumpReturn) return;
+    const charOffset = state.jumpReturn.charOffset;
+    hideJumpToast();
+    state.jumpReturn = null;
+    jumpToCharOffset(charOffset, true);
+  }
+
+  el.jumpToastReturn.onclick = returnToPreviousPosition;
+
+  function showResumeCard() {
+    clearTimeout(state.resumeCardTimer);
+    const currentOffset = getCurrentCharPosition();
+    const pct = ((currentOffset / state.totalChars) * 100).toFixed(1);
+    const chapterIndex = ParagraphAI.findCurrentChapterIndex(state.chapters, currentOffset);
+    const chapter = chapterIndex >= 0 ? state.chapters[chapterIndex] : null;
+    const label = chapter ? ParagraphAI.getChapterLabel(chapter) : '현재 위치';
+    el.resumeCardText.textContent = `${label} (${pct}%) 이어읽기`;
+    el.resumeCard.classList.add('open');
+    state.resumeCardTimer = setTimeout(() => {
+      el.resumeCard.classList.remove('open');
+    }, 4000);
+  }
+
+  function hideResumeCard() {
+    clearTimeout(state.resumeCardTimer);
+    el.resumeCard.classList.remove('open');
+  }
+
+  document.getElementById('resumeContinue').onclick = hideResumeCard;
+  document.getElementById('resumeOpenToc').onclick = () => {
+    hideResumeCard();
+    openDrawer('toc');
+  };
+
+  function loadFromArrayBuffer(rawName, fileSize, buffer, savedCursor = null) {
     state.rawBuffer = buffer;
     state.recentName = rawName;
     state.recentSize = fileSize;
@@ -1308,6 +1422,13 @@
     state.rawText = decodeBuffer(state.rawBuffer, el.encodingSelect.value);
     parseDocument(state.rawText);
     loadFileProgress();
+    if (savedCursor && Number.isInteger(savedCursor.paraIdx) && state.paragraphs[savedCursor.paraIdx]) {
+      const savedPara = state.paragraphs[savedCursor.paraIdx];
+      state.cursor = {
+        paraIdx: savedCursor.paraIdx,
+        charOffset: Math.max(0, Math.min(savedPara.text.length - 1, Number(savedCursor.charOffset) || 0))
+      };
+    }
     renderCurrentView(false);
     persistRecentDocument(rawName, fileSize);
   }
@@ -1710,8 +1831,9 @@
 
     el.perfBadge.textContent = '이전 파일 여는 중...';
     const buffer = new TextEncoder().encode(recent.text).buffer;
-    loadFromArrayBuffer(recent.name, recent.size, buffer);
+    loadFromArrayBuffer(recent.name, recent.size, buffer, recent.cursor || null);
     el.perfBadge.textContent = '이전 파일 불러옴';
+    requestAnimationFrame(showResumeCard);
   }
 
   openLastDocument().catch(() => {});
