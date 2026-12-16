@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hj-viewer-v8';
+const CACHE_NAME = 'hj-viewer-v9';
 const APP_FILES = [
   './',
   './index.html',

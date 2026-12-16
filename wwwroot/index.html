@@ -161,6 +161,10 @@
     position: fixed; inset: 52px 0 46px; display: flex; align-items: center; justify-content: center;
     padding: 14px;
   }
+  .reader-wrapper.fullscreen-scroll {
+    inset: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
   .book-stage {
     position: relative; width: 100%; height: 100%; max-width: 1440px;
     background: var(--bg-page); border-radius: 10px;
@@ -428,9 +432,10 @@
     .top-bar .encoding-control, .top-bar .bookmark-control, .top-bar .paragraph-control { display: none !important; }
     .mobile-more-button {
       display: inline-flex; align-items: center; justify-content: center;
-      min-width: 44px; width: 44px; height: 32px; padding: 0;
-      font-size: 18px; margin-right: 8px;
+      min-width: 44px; width: auto; height: 32px; padding: 0 7px;
+      gap: 3px; font-size: 12px; margin-right: 8px;
     }
+    .mobile-more-icon { font-size: 17px; line-height: 1; }
     .mobile-more-button + #btnOpenFile { margin-left: 4px; }
     .mobile-more-menu {
       position: fixed; top: 54px; right: 8px; width: 210px;
@@ -440,6 +445,10 @@
     }
     .mobile-more-menu.open { display: grid; gap: 7px; }
     .mobile-more-menu select, .mobile-more-menu .btn { width: 100%; }
+  }
+  @media (max-width: 340px) {
+    .mobile-more-button { width: 44px; min-width: 44px; padding: 0; }
+    .mobile-more-label { display: none; }
   }
   @media (max-width: 600px) {
     .logo-badge { font-size: 13px; padding: 4px 7px; }
@@ -483,7 +492,7 @@
     <button class="btn library-control" id="btnSettings" title="보기 설정">⚙ 설정</button>
     <button class="btn paragraph-control reader-only" id="btnParagraphAI" title="AI 문단 정리">문단 정리</button>
     <button class="btn btn-library-reader reader-only" id="btnLibrary" title="최근 파일과 업데이트 내역">서재</button>
-    <button class="btn icon-only mobile-more-button reader-only" id="btnMore" title="더보기" aria-haspopup="menu" aria-expanded="false">⋮</button>
+    <button class="btn icon-only mobile-more-button reader-only" id="btnMore" title="더보기" aria-haspopup="menu" aria-expanded="false"><span class="mobile-more-icon" aria-hidden="true">⋯</span><span class="mobile-more-label">더보기</span></button>
     <label for="fileInput" class="btn primary library-control" id="btnOpenFile">📂 파일 열기</label>
     <input type="file" id="fileInput" class="sr-file-input" accept=".txt,.text,.log,.epub,text/plain,application/epub+zip">
   </div>
@@ -679,8 +688,13 @@
 <script src="paragraph-ai.js"></script>
 <script>
 (() => {
-  const APP_VERSION = '1.0.18';
+  const APP_VERSION = '1.0.19';
   const CHANGELOG = [
+    {
+      version: '1.0.19',
+      date: '2026-12-16',
+      changes: ['더보기에 아이콘과 텍스트 라벨 추가', '스크롤 모드 툴바 숨김 시 풀스크린 확장', '340px 이하 초소형 화면 더보기 아이콘 폴백']
+    },
     {
       version: '1.0.18',
       date: '2026-12-16',
@@ -1205,11 +1219,19 @@
     el.homeScreen.classList.remove('open');
   }
 
+  function syncReaderFullscreenState() {
+    const fullscreenScroll = state.viewMode === 'reader'
+      && !state.isToolbarVisible
+      && state.settings.layoutMode === 'scroll';
+    el.readerWrapper.classList.toggle('fullscreen-scroll', fullscreenScroll);
+  }
+
   function setToolbarVisibility(visible) {
     state.isToolbarVisible = visible;
     el.topBar.classList.toggle('hidden', !visible);
     el.bottomBar.classList.toggle('hidden', !visible || state.viewMode === 'library');
     if (!visible) el.settingsPanel.classList.remove('open');
+    syncReaderFullscreenState();
   }
 
   function syncToolbarView(view) {
@@ -1441,6 +1463,7 @@
     const isScroll = state.settings.layoutMode === 'scroll';
     el.pageViewport.style.display = isScroll ? 'none' : 'flex';
     el.scrollViewport.classList.toggle('active', isScroll);
+    syncReaderFullscreenState();
     document.getElementById('tapLeft').style.display = isScroll ? 'none' : 'block';
     document.getElementById('tapCenter').style.display = isScroll ? 'none' : 'block';
     document.getElementById('tapRight').style.display = isScroll ? 'none' : 'block';
