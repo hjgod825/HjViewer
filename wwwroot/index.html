@@ -424,13 +424,13 @@
     [data-view="reader"] .logo-badge, [data-view="reader"] .doc-title { display: none; }
     [data-view="library"] .actions { max-width: calc(100vw - 100px); }
     .actions { gap: 4px; min-width: 0; max-width: calc(100vw - 68px); overflow: visible; }
-    .top-bar .btn { padding: 6px 7px; font-size: 12px; min-height: 44px; }
+    .top-bar .btn { padding: 6px 7px; font-size: 12px; min-height: 0; }
     .top-bar .encoding-control, .top-bar .bookmark-control, .top-bar .paragraph-control { display: none !important; }
     .mobile-more-button {
-      display: inline-flex; min-width: 44px; width: 44px; min-height: 44px; height: 44px;
-      justify-content: center; padding: 0; font-size: 18px; margin-right: 8px;
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 44px; width: 44px; height: 32px; padding: 0;
+      font-size: 18px; margin-right: 8px;
     }
-    #btnOpenFile { min-height: 44px; }
     .mobile-more-button + #btnOpenFile { margin-left: 4px; }
     .mobile-more-menu {
       position: fixed; top: 54px; right: 8px; width: 210px;
@@ -679,8 +679,13 @@
 <script src="paragraph-ai.js"></script>
 <script>
 (() => {
-  const APP_VERSION = '1.0.17';
+  const APP_VERSION = '1.0.18';
   const CHANGELOG = [
+    {
+      version: '1.0.18',
+      date: '2026-12-16',
+      changes: ['모바일 상단 버튼 높이 슬림 규격 복구', '더보기 버튼만 44px 가로 터치 폭 유지', '더보기와 파일 열기 사이 12px 안전 간격 확보']
+    },
     {
       version: '1.0.17',
       date: '2026-12-16',
