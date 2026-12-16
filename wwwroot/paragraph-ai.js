@@ -202,7 +202,14 @@
     return 'unread';
   }
 
-  const api = { format, formatLocally, isChapterLine, findCurrentChapterIndex, getChapterLabel, getChapterReadStatus };
+  function getFileReadingStatus(progressPercent) {
+    const percent = Math.max(0, Math.min(100, Number(progressPercent) || 0));
+    if (percent >= 95) return { key: 'complete', label: '✓ 완독', percent };
+    if (percent >= 1) return { key: 'reading', label: '읽는 중', percent };
+    return { key: 'new', label: '신규', percent };
+  }
+
+  const api = { format, formatLocally, isChapterLine, findCurrentChapterIndex, getChapterLabel, getChapterReadStatus, getFileReadingStatus };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ParagraphAI = api;
 })(globalThis);

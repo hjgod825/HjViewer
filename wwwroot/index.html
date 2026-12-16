@@ -281,6 +281,53 @@
   .list-item.current { box-shadow: inset 0 0 0 1px var(--accent); }
   .list-item small { display: block; color: var(--text-sub); margin-top: 3px; font-size: 11px; }
 
+  .home-screen {
+    position: fixed; inset: 52px 0 0; z-index: 45; overflow-y: auto;
+    background: var(--bg-outer); padding: 28px 16px 64px;
+    display: none;
+  }
+  .home-screen.open { display: block; }
+  .home-shell { width: min(980px, 100%); margin: 0 auto; }
+  .home-hero {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 20px; margin-bottom: 16px; border-radius: 14px;
+    background: var(--bg-page); border: 1px solid var(--border-color);
+    box-shadow: 0 8px 28px rgba(0,0,0,0.08);
+  }
+  .home-hero h1 { font-size: 22px; margin-bottom: 6px; }
+  .home-hero p { color: var(--text-sub); font-size: 13px; line-height: 1.5; }
+  .home-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.75fr); gap: 16px; }
+  .home-card { background: var(--bg-page); border: 1px solid var(--border-color); border-radius: 14px; padding: 16px; }
+  .home-card h2 { font-size: 16px; margin-bottom: 12px; }
+  .recent-list { display: grid; gap: 8px; }
+  .recent-item {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px;
+    padding: 12px; border: 1px solid var(--border-color); border-radius: 10px;
+    cursor: pointer; background: transparent;
+  }
+  .recent-item:hover { background: rgba(128,128,128,0.08); }
+  .recent-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recent-meta { margin-top: 5px; font-size: 11px; color: var(--text-sub); }
+  .recent-badges { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .status-badge { border-radius: 99px; padding: 3px 7px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .status-badge.reading { color: #fff; background: var(--accent); }
+  .status-badge.complete { color: var(--text-sub); background: rgba(128,128,128,0.14); }
+  .status-badge.new { color: var(--text-sub); border: 1px solid var(--border-color); }
+  .recent-delete { border: 0; background: transparent; color: var(--text-sub); cursor: pointer; padding: 4px 6px; font-size: 16px; }
+  .empty-library { padding: 20px 6px; color: var(--text-sub); font-size: 13px; text-align: center; }
+  .progress-track { height: 4px; margin-top: 8px; border-radius: 99px; background: rgba(128,128,128,0.18); overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--accent); border-radius: inherit; }
+  .changelog-release + .changelog-release { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-color); }
+  .changelog-version { font-size: 13px; font-weight: 700; color: var(--accent); }
+  .changelog-date { margin-left: 6px; color: var(--text-sub); font-size: 11px; }
+  .changelog-list { margin: 7px 0 0 18px; font-size: 12px; line-height: 1.7; }
+  @media (max-width: 760px) {
+    .home-screen { padding: 14px 10px 56px; }
+    .home-hero { align-items: stretch; flex-direction: column; padding: 16px; }
+    .home-grid { grid-template-columns: 1fr; }
+    .home-card { padding: 13px; }
+  }
+
   .jump-toast {
     position: fixed; left: 50%; bottom: 58px; transform: translate(-50%, 16px);
     width: max-content; max-width: calc(100vw - 24px); min-height: 44px;
@@ -356,8 +403,9 @@
   }
   @media (max-width: 600px) {
     .logo-badge, .doc-title { display: none; }
-    .actions { gap: 3px; }
-    .top-bar .btn { padding: 6px; font-size: 12px; }
+    .actions { gap: 3px; max-width: calc(100vw - 42px); overflow-x: auto; scrollbar-width: none; }
+    .actions::-webkit-scrollbar { display: none; }
+    .top-bar .btn { padding: 6px; font-size: 12px; flex: 0 0 auto; }
     select.encoding-select { max-width: 72px; }
   }
   .ai-dialog {
@@ -393,10 +441,33 @@
     <button class="btn" id="btnBookmark" title="책갈피 추가 (B)">🔖</button>
     <button class="btn" id="btnSettings" title="보기 설정">⚙ 설정</button>
     <button class="btn" id="btnParagraphAI" title="AI 문단 정리">문단 정리</button>
+    <button class="btn" id="btnLibrary" title="최근 파일과 업데이트 내역">서재</button>
     <label for="fileInput" class="btn primary" id="btnOpenFile">📂 파일 열기</label>
     <input type="file" id="fileInput" class="sr-file-input" accept=".txt,.text,.log,.epub,text/plain,application/epub+zip">
   </div>
 </header>
+
+<section class="home-screen" id="homeScreen" aria-label="최근 파일과 업데이트 내역">
+  <div class="home-shell">
+    <div class="home-hero">
+      <div>
+        <h1>HJ 뷰어</h1>
+        <p>장편 TXT와 EPUB을 이어 읽고, 최근 회차 위치를 바로 복원하세요.</p>
+      </div>
+      <label for="fileInput" class="btn primary">📂 파일 열기</label>
+    </div>
+    <div class="home-grid">
+      <section class="home-card">
+        <h2>최근 읽은 파일</h2>
+        <div class="recent-list" id="recentList"></div>
+      </section>
+      <section class="home-card">
+        <h2>업데이트 내역</h2>
+        <div id="changelogList"></div>
+      </section>
+    </div>
+  </div>
+</section>
 
 <main class="reader-wrapper" id="readerWrapper">
   <div class="book-stage" id="bookStage">
@@ -520,6 +591,15 @@
 
 <div class="drop-overlay" id="dropOverlay">여기에 TXT 또는 EPUB 파일을 놓아 열기</div>
 
+<dialog class="ai-dialog" id="updateDialog" aria-labelledby="updateTitle">
+  <h2 id="updateTitle">새로운 기능이 업데이트되었습니다</h2>
+  <p id="updateVersionText"></p>
+  <div id="updateChanges"></div>
+  <div class="ai-actions">
+    <button class="btn primary" id="updateClose">확인</button>
+  </div>
+</dialog>
+
 <dialog class="ai-dialog" id="aiDialog" aria-labelledby="aiTitle">
   <h2 id="aiTitle">문단 정리</h2>
   <p>인터넷이나 API 키 없이도 장편 소설의 잘린 줄바꿈을 규칙으로 정리합니다. 원문 전송과 무료 한도 문제가 없지만 부정확한 줄바꿈은 결과를 확인한 뒤만 저장하세요.</p>
@@ -545,6 +625,25 @@
 <script src="paragraph-ai.js"></script>
 <script>
 (() => {
+  const APP_VERSION = '1.0.14';
+  const CHANGELOG = [
+    {
+      version: '1.0.14',
+      date: '2026-12-16',
+      changes: ['최근 읽은 파일 서재와 읽음 상태 표시', '저장 위치 기반 파일 이어읽기', '초기 화면 업데이트 내역과 신규 버전 안내']
+    },
+    {
+      version: '1.0.13',
+      date: '2026-12-16',
+      changes: ['목차의 읽음·현재·미읽음 구분', '회차 이동 후 이전 위치로 돌아가기', '재실행 이어읽기 미니 카드']
+    },
+    {
+      version: '1.0.12',
+      date: '2026-12-16',
+      changes: ['목차를 현재 회차 위치로 자동 스크롤', '현재 회차 강조 표시']
+    }
+  ];
+
   const SAMPLE_TEXT = `제1화 HJ 뷰어 - 부드러운 스크롤 & 초고속 엔진
 
 이번 버전에서는 스크롤 모드의 끊김 현상을 완전히 제거했습니다.
@@ -606,6 +705,7 @@
     jumpReturn: null,
     jumpToastTimer: null,
     resumeCardTimer: null,
+    libraryRecords: [],
 
     settings: {
       theme: 'paper',
@@ -646,7 +746,13 @@
     jumpToastText: document.getElementById('jumpToastText'),
     jumpToastReturn: document.getElementById('jumpToastReturn'),
     resumeCard: document.getElementById('resumeCard'),
-    resumeCardText: document.getElementById('resumeCardText')
+    resumeCardText: document.getElementById('resumeCardText'),
+    homeScreen: document.getElementById('homeScreen'),
+    recentList: document.getElementById('recentList'),
+    changelogList: document.getElementById('changelogList'),
+    updateDialog: document.getElementById('updateDialog'),
+    updateVersionText: document.getElementById('updateVersionText'),
+    updateChanges: document.getElementById('updateChanges')
   };
 
   function loadSavedSettings() {
@@ -711,11 +817,14 @@
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open('HJViewerPWA', 1);
+      const request = indexedDB.open('HJViewerPWA', 2);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains('documents')) {
           db.createObjectStore('documents', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('library')) {
+          db.createObjectStore('library', { keyPath: 'id' });
         }
       };
       request.onsuccess = () => resolve(request.result);
@@ -723,42 +832,287 @@
     });
   }
 
-  async function persistRecentDocument(name = state.recentName || state.fileName, size = state.recentSize || 0) {
+  function getCurrentProgressPercent() {
+    if (!state.totalChars) return 0;
+    return Math.max(0, Math.min(100, (getCurrentCharPosition() / state.totalChars) * 100));
+  }
+
+  function makeLibraryRecord(name, size) {
+    return {
+      id: state.fileKey,
+      name: name.endsWith('.txt') || name.endsWith('.epub') || name.endsWith('.log') ? name : state.fileName,
+      size,
+      cursor: { ...state.cursor },
+      charOffset: getCurrentCharPosition(),
+      totalChars: state.totalChars,
+      progress: getCurrentProgressPercent(),
+      updatedAt: Date.now()
+    };
+  }
+
+  async function persistRecentDocument(name = state.recentName || state.fileName, size = state.recentSize || 0, cacheText = false) {
     if (!state.rawText) return;
+    const record = makeLibraryRecord(name, size);
+    let db;
     try {
-      const db = await openDatabase();
+      db = await openDatabase();
       await new Promise((resolve, reject) => {
-        const tx = db.transaction('documents', 'readwrite');
-        tx.objectStore('documents').put({
+        const tx = db.transaction(['documents', 'library'], 'readwrite');
+        const documents = tx.objectStore('documents');
+        const library = tx.objectStore('library');
+        library.put(record);
+        documents.put({
           id: 'lastDocument',
-          name: name.endsWith('.txt') || name.endsWith('.epub') || name.endsWith('.log')
-            ? name
-            : state.fileName,
-          size,
-          text: state.rawText,
-          cursor: state.cursor,
+          fileId: record.id,
+          name: record.name,
+          size: record.size,
+          cursor: record.cursor,
           bookmarks: state.bookmarks,
-          updatedAt: Date.now()
+          updatedAt: record.updatedAt
         });
+        if (cacheText) {
+          documents.put({ ...record, text: state.rawText, bookmarks: state.bookmarks });
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error('저장 작업이 취소되었습니다.'));
+      });
+    } catch (error) {
+      console.warn('HJViewer: 최근 파일 저장 실패', error);
+      if (cacheText) {
+        try {
+          if (db) db.close();
+          db = await openDatabase();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction('library', 'readwrite');
+            tx.objectStore('library').put(record);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (metadataError) {
+          console.warn('HJViewer: 최근 파일 정보 저장 실패', metadataError);
+        }
+        const message = error && error.name === 'QuotaExceededError'
+          ? '브라우저 저장 공간이 부족해 이 파일의 본문을 캐시하지 못했습니다.'
+          : '이 파일의 본문을 캐시하지 못했습니다.';
+        alert(`${message} 최근 목록에는 기록되며, 다시 열려면 파일을 선택해야 합니다.`);
+      }
+    } finally {
+      if (db) db.close();
+    }
+  }
+
+  async function getRecentDocuments() {
+    let db = await openDatabase();
+    let records;
+    try {
+      records = await new Promise((resolve, reject) => {
+        const request = db.transaction('library', 'readonly').objectStore('library').getAll();
+        request.onsuccess = () => resolve((request.result || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)));
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+    if (records.length) return records;
+
+    const legacy = await getCachedDocument('lastDocument');
+    if (!legacy || typeof legacy.text !== 'string') return records;
+    const paragraphs = legacy.text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(line => line.trim()).filter(Boolean);
+    const cursor = legacy.cursor || { paraIdx: 0, charOffset: 0 };
+    const safeParaIdx = Math.max(0, Math.min(paragraphs.length - 1, Number(cursor.paraIdx) || 0));
+    const charOffset = paragraphs.slice(0, safeParaIdx).reduce((sum, line) => sum + line.length, 0)
+      + Math.max(0, Math.min(paragraphs[safeParaIdx]?.length || 0, Number(cursor.charOffset) || 0));
+    const totalChars = Math.max(1, paragraphs.reduce((sum, line) => sum + line.length, 0));
+    const id = `${legacy.name || 'document.txt'}_${legacy.size || legacy.text.length}`;
+    const migrated = {
+      id,
+      name: legacy.name || 'document.txt',
+      size: legacy.size || legacy.text.length,
+      cursor,
+      charOffset,
+      totalChars,
+      progress: charOffset / totalChars * 100,
+      updatedAt: legacy.updatedAt || Date.now()
+    };
+    db = await openDatabase();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(['documents', 'library'], 'readwrite');
+        tx.objectStore('library').put(migrated);
+        tx.objectStore('documents').put({ ...legacy, id });
+        tx.objectStore('documents').put({ id: 'lastDocument', fileId: id, name: migrated.name, size: migrated.size, cursor, bookmarks: legacy.bookmarks || [], updatedAt: migrated.updatedAt });
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
+    } finally {
       db.close();
-    } catch (_) {}
+    }
+    return [migrated];
   }
 
-  async function getRecentDocument() {
+  async function getCachedDocument(id) {
     const db = await openDatabase();
     try {
       return await new Promise((resolve, reject) => {
-        const tx = db.transaction('documents', 'readonly');
-        const request = tx.objectStore('documents').get('lastDocument');
+        const request = db.transaction('documents', 'readonly').objectStore('documents').get(id);
         request.onsuccess = () => resolve(request.result || null);
         request.onerror = () => reject(request.error);
       });
     } finally {
       db.close();
     }
+  }
+
+  async function deleteLibraryRecord(id) {
+    const db = await openDatabase();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(['documents', 'library'], 'readwrite');
+        tx.objectStore('library').delete(id);
+        tx.objectStore('documents').delete(id);
+        const last = tx.objectStore('documents').get('lastDocument');
+        last.onsuccess = () => {
+          if (last.result && last.result.fileId === id) tx.objectStore('documents').delete('lastDocument');
+        };
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      localStorage.removeItem('hj_doc_v2_' + id);
+    } finally {
+      db.close();
+    }
+  }
+
+  function renderChangelog() {
+    el.changelogList.innerHTML = '';
+    CHANGELOG.slice(0, 3).forEach(release => {
+      const section = document.createElement('section');
+      section.className = 'changelog-release';
+      const heading = document.createElement('div');
+      const version = document.createElement('span');
+      version.className = 'changelog-version';
+      version.textContent = `v${release.version}`;
+      const date = document.createElement('span');
+      date.className = 'changelog-date';
+      date.textContent = release.date;
+      heading.append(version, date);
+      const list = document.createElement('ul');
+      list.className = 'changelog-list';
+      release.changes.forEach(change => {
+        const item = document.createElement('li');
+        item.textContent = change;
+        list.appendChild(item);
+      });
+      section.append(heading, list);
+      el.changelogList.appendChild(section);
+    });
+  }
+
+  async function renderRecentFiles() {
+    try {
+      state.libraryRecords = await getRecentDocuments();
+    } catch (error) {
+      console.warn('HJViewer: 최근 파일 목록 로딩 실패', error);
+      el.recentList.innerHTML = '<div class="empty-library">최근 파일 목록을 불러오지 못했습니다.</div>';
+      return;
+    }
+    el.recentList.innerHTML = '';
+    if (!state.libraryRecords.length) {
+      el.recentList.innerHTML = '<div class="empty-library">아직 열린 파일이 없습니다.</div>';
+      return;
+    }
+
+    state.libraryRecords.forEach(record => {
+      const status = ParagraphAI.getFileReadingStatus(record.progress);
+      const item = document.createElement('article');
+      item.className = 'recent-item';
+      item.tabIndex = 0;
+      const details = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'recent-name';
+      name.textContent = record.name || record.id;
+      const meta = document.createElement('div');
+      meta.className = 'recent-meta';
+      meta.textContent = `${status.percent.toFixed(1)}% · ${new Date(record.updatedAt || 0).toLocaleString('ko-KR')}`;
+      const track = document.createElement('div');
+      track.className = 'progress-track';
+      const fill = document.createElement('div');
+      fill.className = 'progress-fill';
+      fill.style.width = `${status.percent}%`;
+      track.appendChild(fill);
+      details.append(name, meta, track);
+
+      const actions = document.createElement('div');
+      actions.className = 'recent-badges';
+      const badge = document.createElement('span');
+      badge.className = `status-badge ${status.key}`;
+      badge.textContent = status.label;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'recent-delete';
+      remove.title = '최근 파일 삭제';
+      remove.setAttribute('aria-label', `${record.name || '파일'} 삭제`);
+      remove.textContent = '×';
+      remove.onclick = async event => {
+        event.stopPropagation();
+        if (!confirm('최근 파일 목록과 캐시된 본문을 삭제할까요? 원본 파일은 삭제되지 않습니다.')) return;
+        await deleteLibraryRecord(record.id);
+        await renderRecentFiles();
+      };
+      actions.append(badge, remove);
+      item.append(details, actions);
+      const openRecord = async () => {
+        const cached = await getCachedDocument(record.id);
+        if (!cached || typeof cached.text !== 'string') {
+          alert('브라우저에 캐시된 본문이 없습니다. 원본 파일을 한 번 다시 선택해 주세요.');
+          el.fileInput.click();
+          return;
+        }
+        const buffer = new TextEncoder().encode(cached.text).buffer;
+        loadFromArrayBuffer(cached.name, cached.size, buffer, record.cursor || cached.cursor || null, true);
+        showResumeCard(`${ParagraphAI.getChapterLabel(state.chapters[ParagraphAI.findCurrentChapterIndex(state.chapters, getCurrentCharPosition())])} (${getCurrentProgressPercent().toFixed(1)}%) 이어읽기`);
+      };
+      item.onclick = openRecord;
+      item.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          openRecord();
+        }
+      };
+      el.recentList.appendChild(item);
+    });
+  }
+
+  function showHomeScreen() {
+    hideResumeCard();
+    closeDrawer();
+    el.homeScreen.classList.add('open');
+    renderRecentFiles();
+  }
+
+  function hideHomeScreen() {
+    el.homeScreen.classList.remove('open');
+  }
+
+  function showUpdateDialogIfNeeded() {
+    let lastSeenVersion = '';
+    try {
+      lastSeenVersion = localStorage.getItem('hj_viewer_lastSeenVersion') || '';
+    } catch (_) {}
+    if (lastSeenVersion === APP_VERSION) return;
+    const release = CHANGELOG[0];
+    el.updateVersionText.textContent = `v${APP_VERSION} 업데이트 내용을 확인하세요.`;
+    el.updateChanges.innerHTML = '';
+    const list = document.createElement('ul');
+    list.className = 'changelog-list';
+    release.changes.forEach(change => {
+      const item = document.createElement('li');
+      item.textContent = change;
+      list.appendChild(item);
+    });
+    el.updateChanges.appendChild(list);
+    el.updateDialog.showModal();
   }
 
   function parseDocument(text) {
@@ -1385,14 +1739,14 @@
 
   el.jumpToastReturn.onclick = returnToPreviousPosition;
 
-  function showResumeCard() {
+  function showResumeCard(customText = '') {
     clearTimeout(state.resumeCardTimer);
     const currentOffset = getCurrentCharPosition();
     const pct = ((currentOffset / state.totalChars) * 100).toFixed(1);
     const chapterIndex = ParagraphAI.findCurrentChapterIndex(state.chapters, currentOffset);
     const chapter = chapterIndex >= 0 ? state.chapters[chapterIndex] : null;
     const label = chapter ? ParagraphAI.getChapterLabel(chapter) : '현재 위치';
-    el.resumeCardText.textContent = `${label} (${pct}%) 이어읽기`;
+    el.resumeCardText.textContent = customText || `${label} (${pct}%) 이어읽기`;
     el.resumeCard.classList.add('open');
     state.resumeCardTimer = setTimeout(() => {
       el.resumeCard.classList.remove('open');
@@ -1410,12 +1764,20 @@
     openDrawer('toc');
   };
 
-  function loadFromArrayBuffer(rawName, fileSize, buffer, savedCursor = null) {
+  function loadFromArrayBuffer(rawName, fileSize, buffer, savedCursor = null, fromHistory = false) {
     state.rawBuffer = buffer;
     state.recentName = rawName;
     state.recentSize = fileSize;
     state.fileName = rawName.replace(/\.[^.]+$/, '');
     state.fileKey = `${rawName}_${fileSize}`;
+    let hasExistingProgress = false;
+    if (!fromHistory) {
+      try {
+        const existing = JSON.parse(localStorage.getItem('hj_doc_v2_' + state.fileKey));
+        hasExistingProgress = Boolean(existing && existing.cursor);
+      } catch (_) {}
+    }
+    hideHomeScreen();
     el.docTitle.textContent = state.fileName;
     document.title = `${state.fileName} - HJ 뷰어`;
 
@@ -1430,7 +1792,12 @@
       };
     }
     renderCurrentView(false);
-    persistRecentDocument(rawName, fileSize);
+    persistRecentDocument(rawName, fileSize, true);
+    if (hasExistingProgress) {
+      showResumeCard(`${state.fileName}의 이전 진행률 ${getCurrentProgressPercent().toFixed(1)}%에서 이어 읽었습니다`);
+    } else if (!fromHistory && getCurrentCharPosition() > 0) {
+      showResumeCard(`${ParagraphAI.getChapterLabel(state.chapters[ParagraphAI.findCurrentChapterIndex(state.chapters, getCurrentCharPosition())])} (${getCurrentProgressPercent().toFixed(1)}%) 이어읽기`);
+    }
   }
 
   async function loadEpubFile(file) {
@@ -1577,6 +1944,13 @@
   };
 
   document.getElementById('btnMenu').onclick = () => openDrawer('toc');
+  document.getElementById('btnLibrary').onclick = showHomeScreen;
+  document.getElementById('updateClose').onclick = () => {
+    try {
+      localStorage.setItem('hj_viewer_lastSeenVersion', APP_VERSION);
+    } catch (_) {}
+    el.updateDialog.close();
+  };
   document.getElementById('btnBookmark').onclick = addBookmark;
   el.drawerBackdrop.onclick = closeDrawer;
   document.querySelectorAll('.drawer-tab').forEach(tab => {
@@ -1825,27 +2199,18 @@
   loadSavedSettings();
   applySettingsToDOM();
 
-  async function openLastDocument() {
-    const recent = await getRecentDocument();
-    if (!recent || typeof recent.text !== 'string') return;
-
-    el.perfBadge.textContent = '이전 파일 여는 중...';
-    const buffer = new TextEncoder().encode(recent.text).buffer;
-    loadFromArrayBuffer(recent.name, recent.size, buffer, recent.cursor || null);
-    el.perfBadge.textContent = '이전 파일 불러옴';
-    requestAnimationFrame(showResumeCard);
-  }
-
-  openLastDocument().catch(() => {});
-
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
   parseDocument(SAMPLE_TEXT);
-  requestAnimationFrame(() => {
+  renderChangelog();
+  requestAnimationFrame(async () => {
     renderCurrentView(false);
+    await renderRecentFiles();
+    el.homeScreen.classList.add('open');
+    showUpdateDialogIfNeeded();
     if (window.chrome && window.chrome.webview) {
       window.chrome.webview.postMessage({ type: 'ready' });
     }

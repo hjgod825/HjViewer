@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { format, formatLocally, isChapterLine, findCurrentChapterIndex, getChapterLabel, getChapterReadStatus } = require('../wwwroot/paragraph-ai.js');
+const { format, formatLocally, isChapterLine, findCurrentChapterIndex, getChapterLabel, getChapterReadStatus, getFileReadingStatus } = require('../wwwroot/paragraph-ai.js');
 
 function mockResponse(joins) {
   return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ joins }) }] } }] }) };
@@ -120,6 +120,15 @@ test('chapter label and read status reflect the current offset', () => {
   assert.equal(getChapterReadStatus(chapters, 500, 0), 'read');
   assert.equal(getChapterReadStatus(chapters, 500, 1), 'current');
   assert.equal(getChapterReadStatus(chapters, 700, 2), 'unread');
+});
+
+test('file library status changes at 1% and 95%', () => {
+  assert.equal(getFileReadingStatus(0).key, 'new');
+  assert.equal(getFileReadingStatus(0.99).key, 'new');
+  assert.equal(getFileReadingStatus(1).key, 'reading');
+  assert.equal(getFileReadingStatus(94.99).key, 'reading');
+  assert.equal(getFileReadingStatus(95).key, 'complete');
+  assert.equal(getFileReadingStatus(130).percent, 100);
 });
 
 test('text with no internal line breaks needs no API call', async () => {
