@@ -131,6 +131,19 @@ test('file library status changes at 1% and 95%', () => {
   assert.equal(getFileReadingStatus(130).percent, 100);
 });
 
+test('mobile toolbar markup keeps state-specific controls and no-wrap styles', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '../wwwroot/index.html'), 'utf8');
+  assert.ok(html.includes('data-view="library"] .reader-only'));
+  assert.ok(html.includes('max-width: 768px'));
+  assert.ok(html.includes('white-space: nowrap'));
+  assert.ok(html.includes('flex-shrink: 0'));
+  assert.ok(html.includes('id="mobileMoreMenu"'));
+  assert.ok(html.includes('readerWrapper.classList.add(\'hidden\')'));
+  assert.ok(html.includes("syncToolbarView('reader')"));
+});
+
 test('text with no internal line breaks needs no API call', async () => {
   const result = await format('\n문장\r\n', 'key', { fetch: async () => { throw new Error('unexpected request'); } });
   assert.deepEqual(result, { text: '\n문장\r\n', count: 0 });

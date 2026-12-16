@@ -130,6 +130,7 @@
   }
 
   .actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .btn, .top-bar select, .top-bar label { white-space: nowrap; flex-shrink: 0; }
   .btn {
     border: 1px solid var(--border-color); background: transparent;
     color: var(--text-main); border-radius: 7px; padding: 6px 10px;
@@ -156,7 +157,7 @@
 
   /* 메인 리더 영역 */
   .reader-wrapper {
-    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    position: fixed; inset: 52px 0 46px; display: flex; align-items: center; justify-content: center;
     padding: 14px;
   }
   .book-stage {
@@ -226,11 +227,12 @@
 
   /* 터치 존 */
   .tap-zone {
-    position: absolute; top: 52px; bottom: 44px; z-index: 10; cursor: pointer;
+    position: absolute; inset: 0; z-index: 10; cursor: pointer;
   }
-  .tap-left { left: 0; width: 26%; }
-  .tap-center { left: 26%; width: 48%; }
-  .tap-right { right: 0; width: 26%; }
+  .tap-left { right: auto; bottom: auto; width: 26%; height: 100%; }
+  .tap-center { left: 26%; right: auto; bottom: auto; width: 48%; height: 100%; }
+  .tap-right { left: auto; right: 0; bottom: auto; width: 26%; height: 100%; }
+
 
   /* 하단 바 */
   .bottom-bar {
@@ -407,18 +409,39 @@
   }
   .drop-overlay.active { display: flex; }
 
+  .mobile-more-button, .mobile-more-menu { display: none; }
+  [data-view="library"] .reader-only { display: none !important; }
+
   @media (max-width: 768px) {
-    .reader-wrapper { padding: 0; }
+    .top-bar { height: 48px; padding: 0 8px; }
+    .reader-wrapper { inset: 48px 0 46px; padding: 0; }
+    .home-screen { inset: 48px 0 0; }
     .book-stage { border-radius: 0; border: none; }
     .doc-title { max-width: 110px; }
     .perf-badge { display: none; }
+    .brand-area { gap: 5px; flex-shrink: 0; }
+    [data-view="reader"] .logo-badge, [data-view="reader"] .doc-title { display: none; }
+    [data-view="library"] .actions { max-width: calc(100vw - 100px); }
+    .actions { gap: 4px; min-width: 0; max-width: calc(100vw - 68px); overflow: visible; }
+    .top-bar .btn { padding: 6px 7px; font-size: 12px; }
+    .top-bar .encoding-control, .top-bar .bookmark-control, .top-bar .paragraph-control { display: none !important; }
+    .mobile-more-button { display: inline-flex; }
+    .mobile-more-menu {
+      position: fixed; top: 54px; right: 8px; width: 210px;
+      padding: 8px; border: 1px solid var(--border-color); border-radius: 10px;
+      background: var(--bg-page); box-shadow: 0 10px 28px rgba(0,0,0,0.22);
+      z-index: 75; display: none;
+    }
+    .mobile-more-menu.open { display: grid; gap: 7px; }
+    .mobile-more-menu select, .mobile-more-menu .btn { width: 100%; }
   }
   @media (max-width: 600px) {
-    .logo-badge, .doc-title { display: none; }
-    .actions { gap: 3px; max-width: calc(100vw - 42px); overflow-x: auto; scrollbar-width: none; }
-    .actions::-webkit-scrollbar { display: none; }
-    .top-bar .btn { padding: 6px; font-size: 12px; flex: 0 0 auto; }
-    select.encoding-select { max-width: 72px; }
+    .logo-badge { font-size: 13px; padding: 4px 7px; }
+    .doc-title { display: none; }
+    [data-view="reader"] .logo-badge { display: none; }
+    [data-view="library"] .brand-area { flex: 1; }
+    [data-view="library"] .actions { max-width: calc(100vw - 100px); }
+    [data-view="library"] .btn-library-reader { display: none !important; }
   }
   .ai-dialog {
     margin: auto; width: min(520px, calc(100vw - 28px)); max-height: 90vh; overflow-y: auto;
@@ -435,29 +458,40 @@
   #aiStatus { white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
 </head>
-<body data-theme="paper">
+<body data-theme="paper" data-view="library">
 
 <header class="top-bar" id="topBar">
   <div class="brand-area">
-    <button class="btn icon-only" id="btnMenu" title="목차 및 책갈피">☰</button>
-    <span class="logo-badge">HJ 뷰어</span>
+    <button class="btn icon-only reader-only" id="btnMenu" title="목차 및 책갈피">☰</button>
+    <span class="logo-badge library-control">HJ 뷰어</span>
     <span class="doc-title" id="docTitle">HJ 뷰어 - 초고속 가상 렌더링 에디션</span>
     <span class="perf-badge" id="perfBadge">준비됨</span>
   </div>
   <div class="actions">
-    <select class="encoding-select" id="encodingSelect" title="텍스트 인코딩">
+    <select class="encoding-select encoding-control reader-only" id="encodingSelect" title="텍스트 인코딩">
       <option value="auto">자동 인코딩</option>
       <option value="utf-8">UTF-8</option>
       <option value="euc-kr">EUC-KR (완성형)</option>
     </select>
-    <button class="btn" id="btnBookmark" title="책갈피 추가 (B)">🔖</button>
-    <button class="btn" id="btnSettings" title="보기 설정">⚙ 설정</button>
-    <button class="btn" id="btnParagraphAI" title="AI 문단 정리">문단 정리</button>
-    <button class="btn" id="btnLibrary" title="최근 파일과 업데이트 내역">서재</button>
-    <label for="fileInput" class="btn primary" id="btnOpenFile">📂 파일 열기</label>
+    <button class="btn bookmark-control reader-only" id="btnBookmark" title="책갈피 추가 (B)">🔖</button>
+    <button class="btn library-control" id="btnSettings" title="보기 설정">⚙ 설정</button>
+    <button class="btn paragraph-control reader-only" id="btnParagraphAI" title="AI 문단 정리">문단 정리</button>
+    <button class="btn btn-library-reader reader-only" id="btnLibrary" title="최근 파일과 업데이트 내역">서재</button>
+    <button class="btn icon-only mobile-more-button reader-only" id="btnMore" title="더보기" aria-haspopup="menu" aria-expanded="false">⋮</button>
+    <label for="fileInput" class="btn primary library-control" id="btnOpenFile">📂 파일 열기</label>
     <input type="file" id="fileInput" class="sr-file-input" accept=".txt,.text,.log,.epub,text/plain,application/epub+zip">
   </div>
 </header>
+
+<div class="mobile-more-menu" id="mobileMoreMenu" role="menu">
+  <select class="encoding-select" id="mobileEncodingSelect" title="텍스트 인코딩">
+    <option value="auto">자동 인코딩</option>
+    <option value="utf-8">UTF-8</option>
+    <option value="euc-kr">EUC-KR (완성형)</option>
+  </select>
+  <button class="btn" id="mobileBookmark" type="button" role="menuitem">🔖 책갈피</button>
+  <button class="btn" id="mobileParagraphAI" type="button" role="menuitem">문단 정리</button>
+</div>
 
 <section class="home-screen" id="homeScreen" aria-label="최근 파일과 업데이트 내역">
   <div class="home-shell">
@@ -639,8 +673,13 @@
 <script src="paragraph-ai.js"></script>
 <script>
 (() => {
-  const APP_VERSION = '1.0.15';
+  const APP_VERSION = '1.0.16';
   const CHANGELOG = [
+    {
+      version: '1.0.16',
+      date: '2026-12-16',
+      changes: ['좁은 모바일 상단 툴바 잘림 수정', '서재 모드 독서 전용 버튼 숨김', '보조 기능을 모바일 더보기 메뉴로 분리']
+    },
     {
       version: '1.0.15',
       date: '2026-12-16',
@@ -771,6 +810,9 @@
     jumpToastText: document.getElementById('jumpToastText'),
     jumpToastReturn: document.getElementById('jumpToastReturn'),
     exitToast: document.getElementById('exitToast'),
+    moreButton: document.getElementById('btnMore'),
+    mobileMoreMenu: document.getElementById('mobileMoreMenu'),
+    mobileEncodingSelect: document.getElementById('mobileEncodingSelect'),
     resumeCard: document.getElementById('resumeCard'),
     resumeCardText: document.getElementById('resumeCardText'),
     homeScreen: document.getElementById('homeScreen'),
@@ -1123,6 +1165,7 @@
     el.homeScreen.classList.add('open');
     state.viewMode = 'library';
     state.activeOverlay = null;
+    syncToolbarView('library');
     await renderRecentFiles();
     if (options.historyMode !== 'none') {
       history.replaceState({ view: 'library' }, '', location.href);
@@ -1134,11 +1177,23 @@
     el.readerWrapper.classList.remove('hidden');
     el.bottomBar.classList.remove('hidden');
     state.viewMode = 'reader';
+    syncToolbarView('reader');
     if (pushHistory) history.pushState({ view: 'reader' }, '', location.href);
   }
 
   function hideHomeScreen() {
     el.homeScreen.classList.remove('open');
+  }
+
+  function syncToolbarView(view) {
+    document.body.setAttribute('data-view', view);
+    closeMobileMoreMenu();
+  }
+
+  function closeMobileMoreMenu() {
+    if (!el.mobileMoreMenu) return;
+    el.mobileMoreMenu.classList.remove('open');
+    el.moreButton.setAttribute('aria-expanded', 'false');
   }
 
   function showUpdateDialogIfNeeded() {
@@ -1975,6 +2030,7 @@
   });
 
   el.encodingSelect.onchange = () => {
+    el.mobileEncodingSelect.value = el.encodingSelect.value;
     if (!state.rawBuffer) return;
     state.rawText = decodeBuffer(state.rawBuffer, el.encodingSelect.value);
     parseDocument(state.rawText);
@@ -2003,6 +2059,33 @@
     const targetChar = Math.floor(state.totalChars * ratio);
     jumpToCharOffset(targetChar, true);
   };
+
+  el.moreButton.onclick = event => {
+    event.stopPropagation();
+    const open = el.mobileMoreMenu.classList.toggle('open');
+    el.moreButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  el.mobileEncodingSelect.onchange = event => {
+    el.encodingSelect.value = event.target.value;
+    el.encodingSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  el.encodingSelect.onchange = () => {
+    el.mobileEncodingSelect.value = el.encodingSelect.value;
+  };
+  document.getElementById('mobileBookmark').onclick = () => {
+    closeMobileMoreMenu();
+    document.getElementById('btnBookmark').click();
+  };
+  document.getElementById('mobileParagraphAI').onclick = () => {
+    closeMobileMoreMenu();
+    document.getElementById('btnParagraphAI').click();
+  };
+  document.addEventListener('click', event => {
+    if (!el.mobileMoreMenu.contains(event.target) && event.target !== el.moreButton) closeMobileMoreMenu();
+  });
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeMobileMoreMenu();
+  });
 
   document.getElementById('btnMenu').onclick = () => openDrawer('toc');
   document.getElementById('btnLibrary').onclick = () => {
@@ -2351,6 +2434,7 @@
     });
   }
   history.replaceState({ view: 'library' }, '', location.href);
+  syncToolbarView('library');
   parseDocument(SAMPLE_TEXT);
   renderChangelog();
   requestAnimationFrame(async () => {
