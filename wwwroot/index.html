@@ -270,6 +270,11 @@
     cursor: pointer; font-size: 13px; line-height: 1.45;
   }
   .list-item:hover { background: rgba(128,128,128,0.1); }
+  .list-item.active {
+    background: rgba(128,128,128,0.18);
+    color: var(--accent); font-weight: 700;
+    border-left: 3px solid var(--accent); padding-left: 7px;
+  }
   .list-item small { display: block; color: var(--text-sub); margin-top: 3px; font-size: 11px; }
 
   /* 설정 패널 */
@@ -1175,9 +1180,17 @@
         body.innerHTML = '<div style="padding:16px;color:var(--text-sub);font-size:13px;">감지된 챕터 목차가 없습니다.</div>';
         return;
       }
-      state.chapters.forEach(ch => {
+      const currentOffset = getCurrentCharPosition();
+      const currentChapterIndex = ParagraphAI.findCurrentChapterIndex(state.chapters, currentOffset);
+      let activeItem = null;
+      state.chapters.forEach((ch, chapterIndex) => {
         const item = document.createElement('div');
         item.className = 'list-item';
+        if (chapterIndex === currentChapterIndex) {
+          item.classList.add('active');
+          item.setAttribute('aria-current', 'true');
+          activeItem = item;
+        }
         const pct = ((ch.charStart / state.totalChars) * 100).toFixed(1);
         item.innerHTML = `${ch.title}<small>${pct}% 지점</small>`;
         item.onclick = () => {
@@ -1185,6 +1198,16 @@
           closeDrawer();
         };
         body.appendChild(item);
+      });
+
+      requestAnimationFrame(() => {
+        if (currentChapterIndex < 0 || !activeItem) {
+          el.drawerBody.scrollTop = 0;
+          return;
+        }
+        const bodyRect = el.drawerBody.getBoundingClientRect();
+        const itemRect = activeItem.getBoundingClientRect();
+        el.drawerBody.scrollTop += itemRect.top - bodyRect.top - (bodyRect.height - itemRect.height) / 2;
       });
     } else if (state.activeTab === 'bookmarks') {
       if (!state.bookmarks.length) {

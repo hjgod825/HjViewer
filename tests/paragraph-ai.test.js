@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { format, formatLocally, isChapterLine } = require('../wwwroot/paragraph-ai.js');
+const { format, formatLocally, isChapterLine, findCurrentChapterIndex } = require('../wwwroot/paragraph-ai.js');
 
 function mockResponse(joins) {
   return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ joins }) }] } }] }) };
@@ -95,6 +95,16 @@ test('chapter title detection recognizes Korean episode numbers without percenta
   assert.equal(isChapterLine('1) 제목', true), true);
   assert.equal(isChapterLine('1. 글', true), true);
   assert.equal(isChapterLine('42.2%. 순간 최고 시청률', true), false);
+});
+
+test('finds the latest chapter start at or below the current offset', () => {
+  const chapters = [{ charStart: 100 }, { charStart: 500 }, { charStart: 900 }];
+  assert.equal(findCurrentChapterIndex(chapters, 99), -1);
+  assert.equal(findCurrentChapterIndex(chapters, 100), 0);
+  assert.equal(findCurrentChapterIndex(chapters, 499), 0);
+  assert.equal(findCurrentChapterIndex(chapters, 700), 1);
+  assert.equal(findCurrentChapterIndex(chapters, 10000), 2);
+  assert.equal(findCurrentChapterIndex([], 100), -1);
 });
 
 test('text with no internal line breaks needs no API call', async () => {

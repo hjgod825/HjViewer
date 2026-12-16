@@ -166,7 +166,24 @@
     return true;
   }
 
-  const api = { format, formatLocally, isChapterLine };
+  function findCurrentChapterIndex(chapters, currentOffset) {
+    if (!Array.isArray(chapters) || !chapters.length) return -1;
+    let lo = 0;
+    let hi = chapters.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (chapters[mid].charStart <= currentOffset) {
+        found = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return found;
+  }
+
+  const api = { format, formatLocally, isChapterLine, findCurrentChapterIndex };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ParagraphAI = api;
 })(globalThis);
