@@ -328,6 +328,18 @@
     .home-card { padding: 13px; }
   }
 
+  .exit-toast {
+    position: fixed; left: 50%; bottom: 58px; transform: translate(-50%, 16px);
+    width: max-content; max-width: calc(100vw - 24px); min-height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 10px;
+    background: var(--bg-page); color: var(--text-main); box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+    z-index: 80; opacity: 0; pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .exit-toast.open { opacity: 1; transform: translate(-50%, 0); }
+  .reader-wrapper.hidden { display: none; }
+
   .jump-toast {
     position: fixed; left: 50%; bottom: 58px; transform: translate(-50%, 16px);
     width: max-content; max-width: calc(100vw - 24px); min-height: 44px;
@@ -469,7 +481,9 @@
   </div>
 </section>
 
-<main class="reader-wrapper" id="readerWrapper">
+<div class="exit-toast" id="exitToast" role="status" aria-live="polite">앱을 종료하시겠습니까? 2초 안에 한 번 더 뒤로가기를 누르세요.</div>
+
+<main class="reader-wrapper hidden" id="readerWrapper">
   <div class="book-stage" id="bookStage">
     <div class="spine-shadow" id="spineShadow"></div>
 
@@ -625,8 +639,13 @@
 <script src="paragraph-ai.js"></script>
 <script>
 (() => {
-  const APP_VERSION = '1.0.14';
+  const APP_VERSION = '1.0.15';
   const CHANGELOG = [
+    {
+      version: '1.0.15',
+      date: '2026-12-16',
+      changes: ['서재·독서 화면 뒤로가기 제어', '상단 서재 홈 버튼과 자동 위치 저장', '모달 뒤로가기 닫기와 서재 종료 확인']
+    },
     {
       version: '1.0.14',
       date: '2026-12-16',
@@ -706,6 +725,11 @@
     jumpToastTimer: null,
     resumeCardTimer: null,
     libraryRecords: [],
+    viewMode: 'library',
+    activeOverlay: null,
+    exitConfirmUntil: 0,
+    exitToastTimer: null,
+    overlayBackPending: false,
 
     settings: {
       theme: 'paper',
@@ -724,6 +748,7 @@
   const el = {
     topBar: document.getElementById('topBar'),
     bottomBar: document.getElementById('bottomBar'),
+    readerWrapper: document.getElementById('readerWrapper'),
     docTitle: document.getElementById('docTitle'),
     perfBadge: document.getElementById('perfBadge'),
     encodingSelect: document.getElementById('encodingSelect'),
@@ -745,6 +770,7 @@
     jumpToast: document.getElementById('jumpToast'),
     jumpToastText: document.getElementById('jumpToastText'),
     jumpToastReturn: document.getElementById('jumpToastReturn'),
+    exitToast: document.getElementById('exitToast'),
     resumeCard: document.getElementById('resumeCard'),
     resumeCardText: document.getElementById('resumeCardText'),
     homeScreen: document.getElementById('homeScreen'),
@@ -1084,11 +1110,31 @@
     });
   }
 
-  function showHomeScreen() {
+  async function showHomeScreen(options = {}) {
     hideResumeCard();
-    closeDrawer();
+    if (el.sideDrawer.classList.contains('open')) closeDrawer(false);
+    el.settingsPanel.classList.remove('open');
+    if (state.rawText) {
+      saveFileProgress();
+      await persistRecentDocument(state.recentName || state.fileName, state.recentSize || 0, true);
+    }
+    el.readerWrapper.classList.add('hidden');
+    el.bottomBar.classList.add('hidden');
     el.homeScreen.classList.add('open');
-    renderRecentFiles();
+    state.viewMode = 'library';
+    state.activeOverlay = null;
+    await renderRecentFiles();
+    if (options.historyMode !== 'none') {
+      history.replaceState({ view: 'library' }, '', location.href);
+    }
+  }
+
+  function enterReaderView(pushHistory = true) {
+    el.homeScreen.classList.remove('open');
+    el.readerWrapper.classList.remove('hidden');
+    el.bottomBar.classList.remove('hidden');
+    state.viewMode = 'reader';
+    if (pushHistory) history.pushState({ view: 'reader' }, '', location.href);
   }
 
   function hideHomeScreen() {
@@ -1112,6 +1158,8 @@
       list.appendChild(item);
     });
     el.updateChanges.appendChild(list);
+    state.activeOverlay = 'update';
+    history.pushState({ view: state.viewMode, overlay: 'update' }, '', location.href);
     el.updateDialog.showModal();
   }
 
@@ -1707,11 +1755,23 @@
     renderDrawerContent();
     el.drawerBackdrop.classList.add('open');
     el.sideDrawer.classList.add('open');
+    if (state.activeOverlay !== 'drawer') {
+      state.activeOverlay = 'drawer';
+      history.pushState({ view: state.viewMode, overlay: 'drawer' }, '', location.href);
+    }
   }
 
-  function closeDrawer() {
+  function closeDrawer(navigateHistory = true) {
+    const shouldBack = navigateHistory && state.activeOverlay === 'drawer';
     el.drawerBackdrop.classList.remove('open');
     el.sideDrawer.classList.remove('open');
+    if (shouldBack) {
+      state.overlayBackPending = true;
+      state.activeOverlay = null;
+      history.back();
+    } else if (state.activeOverlay === 'drawer') {
+      state.activeOverlay = null;
+    }
   }
 
   function showJumpToast(chapter) {
@@ -1778,6 +1838,7 @@
       } catch (_) {}
     }
     hideHomeScreen();
+    enterReaderView(true);
     el.docTitle.textContent = state.fileName;
     document.title = `${state.fileName} - HJ 뷰어`;
 
@@ -1944,12 +2005,19 @@
   };
 
   document.getElementById('btnMenu').onclick = () => openDrawer('toc');
-  document.getElementById('btnLibrary').onclick = showHomeScreen;
+  document.getElementById('btnLibrary').onclick = () => {
+    showHomeScreen();
+  };
   document.getElementById('updateClose').onclick = () => {
     try {
       localStorage.setItem('hj_viewer_lastSeenVersion', APP_VERSION);
     } catch (_) {}
     el.updateDialog.close();
+    if (state.activeOverlay === 'update') {
+      state.overlayBackPending = true;
+      state.activeOverlay = null;
+      history.back();
+    }
   };
   document.getElementById('btnBookmark').onclick = addBookmark;
   el.drawerBackdrop.onclick = closeDrawer;
@@ -1957,7 +2025,22 @@
     tab.onclick = () => openDrawer(tab.dataset.tab);
   });
 
-  document.getElementById('btnSettings').onclick = () => el.settingsPanel.classList.toggle('open');
+  document.getElementById('btnSettings').onclick = () => {
+    if (el.settingsPanel.classList.contains('open')) {
+      el.settingsPanel.classList.remove('open');
+      if (state.activeOverlay === 'settings') {
+        state.overlayBackPending = true;
+        state.activeOverlay = null;
+        history.back();
+      }
+    } else {
+      el.settingsPanel.classList.add('open');
+      if (state.activeOverlay !== 'settings') {
+        state.activeOverlay = 'settings';
+        history.pushState({ view: state.viewMode, overlay: 'settings' }, '', location.href);
+      }
+    }
+  };
 
   const aiDialog = document.getElementById('aiDialog');
   const aiKey = document.getElementById('aiKey');
@@ -1972,6 +2055,8 @@
 
   document.getElementById('btnParagraphAI').onclick = () => {
     el.settingsPanel.classList.remove('open');
+    state.activeOverlay = 'ai';
+    history.pushState({ view: state.viewMode, overlay: 'ai' }, '', location.href);
     aiDialog.showModal();
   };
   aiDialog.addEventListener('cancel', event => {
@@ -1979,11 +2064,25 @@
       event.preventDefault();
       aiController.abort();
     }
+    if (state.activeOverlay === 'ai') {
+      event.preventDefault();
+      state.overlayBackPending = true;
+      state.activeOverlay = null;
+      aiDialog.close();
+      history.back();
+    }
   });
   aiDialog.addEventListener('close', () => { aiKey.value = ''; });
   document.getElementById('aiClose').onclick = () => {
     if (aiController) aiController.abort();
-    else aiDialog.close();
+    if (state.activeOverlay === 'ai') {
+      state.overlayBackPending = true;
+      state.activeOverlay = null;
+      aiDialog.close();
+      history.back();
+    } else {
+      aiDialog.close();
+    }
   };
   aiCancel.onclick = () => { if (aiController) aiController.abort(); };
 
@@ -2199,11 +2298,59 @@
   loadSavedSettings();
   applySettingsToDOM();
 
+  function showExitToast() {
+    clearTimeout(state.exitToastTimer);
+    el.exitToast.classList.add('open');
+    state.exitToastTimer = setTimeout(() => {
+      el.exitToast.classList.remove('open');
+      state.exitConfirmUntil = 0;
+    }, 2000);
+  }
+
+  window.addEventListener('popstate', event => {
+    if (state.overlayBackPending) {
+      state.overlayBackPending = false;
+      return;
+    }
+
+    if (state.activeOverlay) {
+      if (state.activeOverlay === 'drawer') {
+        closeDrawer(false);
+      } else if (state.activeOverlay === 'settings') {
+        el.settingsPanel.classList.remove('open');
+      } else if (state.activeOverlay === 'ai') {
+        aiDialog.close();
+      } else if (state.activeOverlay === 'update') {
+        el.updateDialog.close();
+      }
+      state.activeOverlay = null;
+      return;
+    }
+
+    if (state.viewMode === 'reader') {
+      showHomeScreen({ historyMode: 'replace' });
+      return;
+    }
+
+    const now = Date.now();
+    if (state.exitConfirmUntil > now) {
+      state.exitConfirmUntil = 0;
+      el.exitToast.classList.remove('open');
+      clearTimeout(state.exitToastTimer);
+      return;
+    }
+
+    state.exitConfirmUntil = now + 2000;
+    showExitToast();
+    history.pushState({ view: 'library' }, '', location.href);
+  });
+
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
+  history.replaceState({ view: 'library' }, '', location.href);
   parseDocument(SAMPLE_TEXT);
   renderChangelog();
   requestAnimationFrame(async () => {
