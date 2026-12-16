@@ -144,6 +144,21 @@ test('mobile toolbar markup keeps state-specific controls and no-wrap styles', (
   assert.ok(html.includes("syncToolbarView('reader')"));
 });
 
+test('reader toolbar uses one visibility state and guarded center tap', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '../wwwroot/index.html'), 'utf8');
+  assert.ok(html.includes('isToolbarVisible: true'));
+  assert.ok(html.includes("state.isToolbarVisible = visible"));
+  assert.ok(html.includes("setToolbarVisibility(!state.isToolbarVisible)"));
+  assert.ok(html.includes("window.getSelection().toString().length > 0"));
+  assert.ok(html.includes('state.toolbarTransitionLocked'));
+  assert.ok(html.includes('state.pointerGesture.multiTouch'));
+  assert.ok(html.includes('min-width: 44px'));
+  assert.ok(html.includes('mobile-more-button + #btnOpenFile'));
+  assert.match(html, /\.mobile-more-button \+[\s\S]*?margin-left: 4px/);
+});
+
 test('text with no internal line breaks needs no API call', async () => {
   const result = await format('\n문장\r\n', 'key', { fetch: async () => { throw new Error('unexpected request'); } });
   assert.deepEqual(result, { text: '\n문장\r\n', count: 0 });

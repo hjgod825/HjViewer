@@ -121,6 +121,7 @@
     background: var(--accent); color: #fff; flex-shrink: 0;
   }
   .doc-title {
+    min-width: 0; max-width: 100%;
     font-size: 14px; font-weight: 500; color: var(--text-main);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
@@ -423,9 +424,14 @@
     [data-view="reader"] .logo-badge, [data-view="reader"] .doc-title { display: none; }
     [data-view="library"] .actions { max-width: calc(100vw - 100px); }
     .actions { gap: 4px; min-width: 0; max-width: calc(100vw - 68px); overflow: visible; }
-    .top-bar .btn { padding: 6px 7px; font-size: 12px; }
+    .top-bar .btn { padding: 6px 7px; font-size: 12px; min-height: 44px; }
     .top-bar .encoding-control, .top-bar .bookmark-control, .top-bar .paragraph-control { display: none !important; }
-    .mobile-more-button { display: inline-flex; }
+    .mobile-more-button {
+      display: inline-flex; min-width: 44px; width: 44px; min-height: 44px; height: 44px;
+      justify-content: center; padding: 0; font-size: 18px; margin-right: 8px;
+    }
+    #btnOpenFile { min-height: 44px; }
+    .mobile-more-button + #btnOpenFile { margin-left: 4px; }
     .mobile-more-menu {
       position: fixed; top: 54px; right: 8px; width: 210px;
       padding: 8px; border: 1px solid var(--border-color); border-radius: 10px;
@@ -673,8 +679,13 @@
 <script src="paragraph-ai.js"></script>
 <script>
 (() => {
-  const APP_VERSION = '1.0.16';
+  const APP_VERSION = '1.0.17';
   const CHANGELOG = [
+    {
+      version: '1.0.17',
+      date: '2026-12-16',
+      changes: ['중앙 터치 시 상·하단 툴바 일괄 토글', '더보기 버튼 44px 터치 영역과 파일 열기 간격 확대', '드래그·스크롤·핀치 후 오터치 방지']
+    },
     {
       version: '1.0.16',
       date: '2026-12-16',
@@ -760,6 +771,10 @@
     saveTimer: null,
     activeTab: 'toc',
     rawText: null,
+    isToolbarVisible: true,
+    toolbarTransitionLocked: false,
+    pointerGesture: null,
+    suppressToolbarTapUntil: 0,
     jumpReturn: null,
     jumpToastTimer: null,
     resumeCardTimer: null,
@@ -1161,9 +1176,9 @@
       await persistRecentDocument(state.recentName || state.fileName, state.recentSize || 0, true);
     }
     el.readerWrapper.classList.add('hidden');
-    el.bottomBar.classList.add('hidden');
     el.homeScreen.classList.add('open');
     state.viewMode = 'library';
+    setToolbarVisibility(true);
     state.activeOverlay = null;
     syncToolbarView('library');
     await renderRecentFiles();
@@ -1175,8 +1190,8 @@
   function enterReaderView(pushHistory = true) {
     el.homeScreen.classList.remove('open');
     el.readerWrapper.classList.remove('hidden');
-    el.bottomBar.classList.remove('hidden');
     state.viewMode = 'reader';
+    setToolbarVisibility(true);
     syncToolbarView('reader');
     if (pushHistory) history.pushState({ view: 'reader' }, '', location.href);
   }
@@ -1185,9 +1200,20 @@
     el.homeScreen.classList.remove('open');
   }
 
+  function setToolbarVisibility(visible) {
+    state.isToolbarVisible = visible;
+    el.topBar.classList.toggle('hidden', !visible);
+    el.bottomBar.classList.toggle('hidden', !visible || state.viewMode === 'library');
+    if (!visible) el.settingsPanel.classList.remove('open');
+  }
+
   function syncToolbarView(view) {
     document.body.setAttribute('data-view', view);
+    state.toolbarTransitionLocked = false;
+    state.pointerGesture = null;
+    state.suppressToolbarTapUntil = 0;
     closeMobileMoreMenu();
+    setToolbarVisibility(true);
   }
 
   function closeMobileMoreMenu() {
@@ -2042,17 +2068,95 @@
   document.getElementById('btnNext').onclick = nextPage;
   document.getElementById('tapLeft').onclick = prevPage;
   document.getElementById('tapRight').onclick = nextPage;
+
   function toggleToolbars() {
-    el.topBar.classList.toggle('hidden');
-    el.bottomBar.classList.toggle('hidden');
-    el.settingsPanel.classList.remove('open');
+    if (state.viewMode !== 'reader' || state.toolbarTransitionLocked) return false;
+    state.toolbarTransitionLocked = true;
+    const menuWasOpen = el.mobileMoreMenu.classList.contains('open');
+    closeMobileMoreMenu();
+    if (menuWasOpen) {
+      setTimeout(() => { state.toolbarTransitionLocked = false; }, 200);
+      return false;
+    }
+    setToolbarVisibility(!state.isToolbarVisible);
+    setTimeout(() => { state.toolbarTransitionLocked = false; }, 250);
+    return true;
   }
-  document.getElementById('tapCenter').onclick = toggleToolbars;
-  el.scrollViewport.addEventListener('click', (e) => {
-    if (state.settings.layoutMode !== 'scroll') return;
-    if (window.getSelection && window.getSelection().toString().length > 0) return;
+
+  function isToolbarTapAllowed(event) {
+    if (Date.now() < state.suppressToolbarTapUntil) return false;
+    if (window.getSelection && window.getSelection().toString().length > 0) return false;
+    if (event.detail > 1) return false;
+    if (state.pointerGesture) {
+      const duration = performance.now() - state.pointerGesture.startedAt;
+      const distance = Math.hypot(event.clientX - state.pointerGesture.x, event.clientY - state.pointerGesture.y);
+      if (state.pointerGesture.moved || state.pointerGesture.multiTouch || distance > 10 || duration > 500) return false;
+    }
+    return true;
+  }
+
+  function beginToolbarGesture(event) {
+    if (!event.isPrimary) {
+      state.suppressToolbarTapUntil = Date.now() + 450;
+      if (state.pointerGesture) state.pointerGesture.multiTouch = true;
+      return;
+    }
+    state.pointerGesture = {
+      x: event.clientX,
+      y: event.clientY,
+      startedAt: performance.now(),
+      moved: false,
+      multiTouch: false
+    };
+  }
+
+  function updateToolbarGesture(event) {
+    if (!state.pointerGesture || !event.isPrimary) return;
+    if (Math.hypot(event.clientX - state.pointerGesture.x, event.clientY - state.pointerGesture.y) > 10) {
+      state.pointerGesture.moved = true;
+      state.suppressToolbarTapUntil = Date.now() + 350;
+    }
+  }
+
+  function clearToolbarGesture() {
+    setTimeout(() => { state.pointerGesture = null; }, 0);
+  }
+
+  function handleToolbarTap(event) {
+    if (!isToolbarTapAllowed(event)) {
+      clearToolbarGesture();
+      return;
+    }
     toggleToolbars();
+    clearToolbarGesture();
+  }
+
+  const tapCenter = document.getElementById('tapCenter');
+  tapCenter.addEventListener('pointerdown', beginToolbarGesture);
+  tapCenter.addEventListener('pointermove', updateToolbarGesture);
+  tapCenter.addEventListener('pointercancel', clearToolbarGesture);
+  tapCenter.onclick = handleToolbarTap;
+
+  el.scrollViewport.addEventListener('pointerdown', event => {
+    if (state.settings.layoutMode !== 'scroll') return;
+    beginToolbarGesture(event);
   });
+  el.scrollViewport.addEventListener('pointermove', updateToolbarGesture);
+  el.scrollViewport.addEventListener('pointercancel', clearToolbarGesture);
+  el.scrollViewport.addEventListener('click', event => {
+    if (state.settings.layoutMode !== 'scroll') return;
+    const rect = el.scrollViewport.getBoundingClientRect();
+    const relativeX = (event.clientX - rect.left) / rect.width;
+    if (relativeX < 0.26 || relativeX > 0.74) {
+      clearToolbarGesture();
+      return;
+    }
+    handleToolbarTap(event);
+  });
+  el.scrollViewport.addEventListener('scroll', () => {
+    if (state.pointerGesture) state.pointerGesture.moved = true;
+    state.suppressToolbarTapUntil = Date.now() + 250;
+  }, { passive: true });
 
   el.pageSlider.oninput = (e) => {
     const ratio = Number(e.target.value) / 1000;
